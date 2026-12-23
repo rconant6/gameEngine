@@ -28,24 +28,27 @@ engine runs them. The two demos below were built that way — **Brickles** with
 | **scene DSL** | Declarative `.scene` / `.template` format — entities, components, input/collision triggers, HUD text bound to state vars |
 | **ZixelArt** | A pixel-art editor for making sprites |
 | **scene editor** | An editor for scene files |
-| **renderer** | Multi-backend GPU renderer — Metal (macOS), Vulkan, OpenGL |
-| **platform** | Native windowing/input — macOS (Swift/AppKit), Linux (X11), Windows (Win32) |
+| **renderer** | GPU renderer — Metal (macOS). The Vulkan backend (Linux) is in progress; OpenGL is a stub |
+| **platform** | Native windowing/input — macOS (Swift/AppKit), Linux (Wayland), Windows (Win32) |
 
-~28k lines of Zig across cleanly separated modules (`math`, `platform`,
-`renderer`, `ecs`, `action`, `scene-format`, `scene`, `systems`, `engine`), with
-an explicit dependency graph in `build.zig` and layered tests.
+~28k lines of Zig across cleanly separated modules (`math`, `visual`, `platform`,
+`renderer`, `ui`, `ecs`, `action`, `scene-format`, `scene`, `systems`, `engine`), with
+an explicit dependency graph in `build.zig` and layered tests. The color library
+is vendored in `vendor/color`.
 
 ---
 
 ## Quick start
 
 Requires **Zig 0.17**. On macOS the build also compiles the Swift platform
-layer and Metal shaders for you.
+layer and Metal shaders for you. **macOS is the only platform that runs today**:
+the Linux build stops at the unfinished Vulkan renderer.
 
 ```bash
 # Play the demos
 zig build brickles      # multi-level breakout (the flagship demo)
 zig build pong          # the earlier POC
+zig build asteroids     # templates + a code-driven game loop
 
 # Tools
 zig build zixelart      # pixel-art editor
@@ -62,7 +65,7 @@ zig build test
 Pick a renderer or optimization mode:
 
 ```bash
-zig build brickles -Drenderer=metal        # metal | vulkan | opengl
+zig build brickles -Drenderer=metal        # the only working backend today
 zig build brickles -Doptimize=ReleaseFast  # release build, no debug overhead
 ```
 
