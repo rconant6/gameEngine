@@ -39,7 +39,7 @@ pub const CompletionItemKind = enum(u8) {
     struct_ = 22,
 
     pub fn jsonStringify(self: @This(), jw: anytype) !void {
-        try jw.write(@intFromEnum(self));
+        try jw.write(@backingInt(self));
     }
 };
 

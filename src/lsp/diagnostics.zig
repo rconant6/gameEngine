@@ -24,7 +24,7 @@ pub const DiagnosticSeverity = enum(u8) {
 
     // LSP wants the numeric code (1..4), not the enum name — serialize the tag.
     pub fn jsonStringify(self: DiagnosticSeverity, jw: anytype) !void {
-        try jw.write(@intFromEnum(self));
+        try jw.write(@backingInt(self));
     }
 };
 

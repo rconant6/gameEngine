@@ -20,7 +20,7 @@ pub const DocStore = struct {
         version: i64,
         text: []const u8,
     ) !*Document {
-        const src = try self.gpa.dupeZ(u8, text);
+        const src = try self.gpa.dupeSentinel(u8, text, 0);
         errdefer self.gpa.free(src);
 
         const lines = try LineIndex.build(self.gpa, src);
