@@ -44,7 +44,7 @@ const ModuleDef = struct {
 
 const DepEntry = struct { []const u8, M };
 
-/// Module graph. Debug is auto-injected into every source module.
+/// Module graph. Debug is auto-injected into every source module except the leaves (see isLeaf).
 const module_defs = [_]ModuleDef{
     // Foundation
     .{ .name = "math", .path = "src/math/math.zig", .deps = &.{} },
@@ -223,6 +223,16 @@ const module_defs = [_]ModuleDef{
     },
 };
 
+/// Vocabulary modules that never get `debug` injected. `debug` imports `renderer`,
+/// so injecting it here would re-form the ecs -> renderer -> registry cycle, and
+/// anything importing only `visual` would link the whole platform layer.
+fn isLeaf(id: M) bool {
+    return switch (id) {
+        .math, .triangulation, .shapes, .memory, .visual => true,
+        else => false,
+    };
+}
+
 /// Resolved module pointers, indexed by M enum.
 pub const Modules = [std.enums.directEnumArrayLen(M, 0)]*std.Build.Module;
 
@@ -271,19 +281,14 @@ pub fn build(b: *std.Build) void {
         }
     }
 
-    // Wire dependencies (debug is auto-injected into every source module)
-    const debug_idx = @backingInt(M.debug);
-    const build_options_idx = @backingInt(M.build_options);
-    const visual_idx = @backingInt(M.visual);
+    // Wire dependencies (debug is auto-injected into every source module that isn't a leaf)
     inline for (module_defs, 0..) |def, i| {
         for (def.deps) |dep| {
             modules[i].addImport(dep[0], modules[@backingInt(dep[1])]);
         }
-        // Auto-inject debug into every source module (except debug itself,
-        // build_options, and visual — visual is vocabulary and must stay
-        // math-only; `debug` imports `renderer`, which would re-form the cycle)
-        if (i != debug_idx and i != build_options_idx and i != visual_idx and def.path != null) {
-            modules[i].addImport("debug", modules[debug_idx]);
+        const id: M = @fromBackingInt(@intCast(i));
+        if (def.path != null and id != .debug and !isLeaf(id)) {
+            modules[i].addImport("debug", modules[@backingInt(M.debug)]);
         }
     }
 
