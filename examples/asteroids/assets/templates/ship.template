@@ -1,0 +1,35 @@
+// Player ship. Hull polygon points up (+y = nose), so Transform.rotation 0 faces
+// up; thrust pushes along the facing direction. Rescaled + collider added from
+// the player-example original (which had no collider and a pixel-scale stroke).
+
+[PlayerShip:template]
+  [Transform]
+    position:vec2 {0.0, 0.0}
+    rotation:f32 0.0
+    scale:f32 1.4
+
+  [Velocity]
+    linear:vec2 {0.0, 0.0}
+    angular:f32 0.0
+
+  [Sprite:polygon]
+    points:vec2[] {
+      {0.0, 0.5},
+      {0.15, 0.2},
+      {0.25, -0.1},
+      {0.2, -0.3},
+      {0.1, -0.35},
+      {-0.1, -0.35},
+      {-0.2, -0.3},
+      {-0.25, -0.1},
+      {-0.15, 0.2}
+    }
+    fill_color:color #2C3E50
+    stroke_color:color #6FB1DC
+    stroke_width:f32 0.05
+
+  [Collider:circle]
+    radius:f32 0.4
+
+  [Tag]
+    tags:string "player,ship"
