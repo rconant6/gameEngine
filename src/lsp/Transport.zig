@@ -26,6 +26,7 @@ pub fn readMessage(self: *Self) ReadError![]u8 {
 
     if (content_len) |len| {
         const body = try self.gpa.alloc(u8, len);
+        errdefer self.gpa.free(body);
         try self.in.readSliceAll(body);
 
         return body;

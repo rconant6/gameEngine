@@ -59,10 +59,15 @@ pub fn parse(gpa: Allocator, body: []const u8) !Incoming {
     // params is OPTIONAL per JSON-RPC — a notification like `exit` omits it.
     // Absent → a null value the handlers can parse an empty struct from.
     const params = root.object.get("params") orelse std.json.Value{ .null = {} };
-    const id_val = root.object.get("id");
-    const id = if (id_val == null) null else blk: {
-        break :blk Message.Id{ .int = id_val.?.integer };
-    };
+    const id: ?Message.Id = if (root.object.get("id")) |id_val| switch (id_val) {
+        .integer => |n| .{ .int = n },
+        .string => |s| .{ .str = s },
+        .null => null,
+        else => {
+            parsed.deinit();
+            return error.InvalidRequest;
+        },
+    } else null;
 
     return .{
         .parsed = parsed,
@@ -119,8 +124,7 @@ pub fn writeError(
     const val = .{
         .jsonrpc = "2.0",
         .id = id,
-        .code = code,
-        .msg = msg,
+        .@"error" = .{ .code = code, .message = msg },
     };
 
     const bytes = try std.json.Stringify.valueAlloc(gpa, val, .{});

@@ -94,12 +94,7 @@ pub fn classify(src: [:0]const u8, byte: u32, ast: *const Ast) Context {
 }
 
 fn memberOf(src: [:0]const u8, byte: u32, ast: *const Ast) Context {
-    var idx = ast.nodeAtByte(byte) orelse return .none;
-
-    while (ast.nodes[idx].tag != .node) {
-        if (idx == 0) return .none;
-        idx = ast.nodes[idx].parent_idx;
-    }
+    const idx = ast.nodeAtByte(byte) orelse return .none;
 
     const tl = ast.nodes[idx].type_loc;
     if (tl.end <= tl.start) return .none; // type not written yet

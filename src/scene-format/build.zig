@@ -18,7 +18,7 @@ pub fn build(b: *std.Build) void {
         "token.zig",
         "lexer.zig",
         "ast.zig",
-        "parser.zig",
+        "parser_test.zig",
         "schema.zig",
         "graph.zig",
         "ingest_test.zig",

@@ -55,6 +55,7 @@ pub fn build(b: *std.Build) void {
         "diagnostics.zig",
         "doc_store.zig",
         "completion.zig",
+        "Server.zig",
     };
     for (scene_fmt_tests) |file| {
         const mod = b.createModule(.{

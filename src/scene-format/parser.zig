@@ -59,26 +59,22 @@ pub const Parser = struct {
                 if (p.node_idx == 0) {
                     // stray '}' at top level
                     try p.err(.unexpected_token, p.tok.loc);
-                    const end = p.tok.loc.end;
                     p.consume();
-                    p.closeNode(end);
                     continue :parser p.tok.tag;
                 }
+                p.closeNode(p.tok.loc.end);
                 p.consume();
-                p.up();
                 continue :parser p.tok.tag;
             },
             .r_bracket => {
                 if (p.node_idx == 0) {
                     // stray ']' at top level
                     try p.err(.unexpected_token, p.tok.loc);
-                    const end = p.tok.loc.end;
                     p.consume();
-                    p.closeNode(end);
                     continue :parser p.tok.tag;
                 }
+                p.closeNode(p.tok.loc.end);
                 p.consume();
-                p.up();
                 continue :parser p.tok.tag;
             },
 
@@ -300,9 +296,6 @@ pub const Parser = struct {
         return idx;
     }
 
-    fn up(p: *Parser) void {
-        p.node_idx = p.nodes.items[p.node_idx].parent_idx;
-    }
     fn down(p: *Parser, idx: u32) void {
         p.node_idx = idx;
     }
@@ -345,8 +338,9 @@ pub const Parser = struct {
     }
 
     fn closeNode(p: *Parser, end: u32) void {
-        p.nodes.items[p.node_idx].body_end = end;
-        p.up();
+        const node = &p.nodes.items[p.node_idx];
+        node.body_end = end;
+        p.node_idx = node.parent_idx;
     }
 };
 

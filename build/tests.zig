@@ -324,6 +324,27 @@ pub fn addAllTests(
         }, .link_engine = true },
     };
 
+    // ========================================
+    // Scene language (new grammar) + its language server
+    // ========================================
+    // Their tests live next to the code. Files import each other by path, so a
+    // file's tests run once per root that reaches it; pick roots, not every file.
+    const scene_fmt = b.createModule(.{
+        .root_source_file = b.path("src/scene-format/lib.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const scene_lang_tests = [_]TestSpec{
+        .{ .name = "scene-lang-ast-tests", .path = "src/scene-format/ast.zig" },
+        .{ .name = "scene-lang-parser-tests", .path = "src/scene-format/parser_test.zig" },
+        .{ .name = "scene-lang-ingest-tests", .path = "src/scene-format/ingest_test.zig" },
+        .{ .name = "scene-lang-refs-tests", .path = "src/scene-format/resolve_refs.zig" },
+        .{ .name = "scene-lang-schema-tests", .path = "src/scene-format/schema.zig" },
+        .{ .name = "scene-lsp-server-tests", .path = "src/lsp/Server.zig", .imports = &.{
+            .{ "scene_fmt", scene_fmt },
+        } },
+    };
+
     // Register all layers
     const all_layers = .{
         &core_tests,
@@ -337,6 +358,7 @@ pub fn addAllTests(
         &asset_tests,
         &zxl_tests,
         &integration_tests,
+        &scene_lang_tests,
     };
 
     inline for (all_layers) |layer| {

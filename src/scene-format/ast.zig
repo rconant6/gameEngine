@@ -58,18 +58,16 @@ pub const Ast = struct {
         };
     }
 
+    /// The deepest `.node` whose name or body contains `byte`.
     pub fn nodeAtByte(ast: *const Ast, byte: u32) ?u32 {
-        for (ast.nodes[1..], 1..) |node, i| {
-            const extent = if (node.body_end != 0)
-                node.body_end
-            else
-                node.name_loc.end;
-
-            if (byte <= extent and
-                byte >= node.name_loc.start) return @intCast(i);
+        var deepest: ?u32 = null;
+        for (ast.nodes, 0..) |node, i| {
+            if (node.tag != .node) continue;
+            const end = @max(node.body_end, node.name_loc.end);
+            // Parents come before their children, so the last hit is the deepest.
+            if (byte >= node.name_loc.start and byte <= end) deepest = @intCast(i);
         }
-
-        return null;
+        return deepest;
     }
 };
 
@@ -425,4 +423,12 @@ test "nodeAtByte: an unclosed node still has an extent to EOF" {
     defer ast.deinit(testing.allocator);
 
     try testing.expect(ast.nodeAtByte(24) != null);
+}
+
+test "nodeAtByte: a closed node ends at its brace" {
+    const src = "A : circle { radius 1 }   B : circle { radius 1 }";
+    var ast = try Ast.init(testing.allocator, src);
+    defer ast.deinit(testing.allocator);
+
+    try testing.expect(ast.nodeAtByte(25) == null);
 }

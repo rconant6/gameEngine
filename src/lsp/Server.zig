@@ -36,71 +36,66 @@ pub fn deinit(self: *Self) void {
     self.docs.deinit();
 }
 pub fn run(self: *Self) !void {
-    while (!(self.state == .shutting_down)) {
+    while (true) {
         const body = self.transport.readMessage() catch |e| switch (e) {
             error.EndOfStream => break,
-            else => return e,
+            else => return e, // framing is lost, so nothing after this is readable
         };
         // free the body no matter how this iteration exits (incl. a parse error)
         defer self.gpa.free(body);
 
-        var inc = try rpc.parse(self.gpa, body);
+        var inc = rpc.parse(self.gpa, body) catch |e| {
+            const code: i32 = if (e == error.InvalidRequest) -32600 else -32700;
+            try rpc.writeError(&self.transport, self.gpa, null, code, @errorName(e));
+            continue;
+        };
         defer inc.deinit();
 
-        try self.handle(inc.msg);
+        if (std.mem.eql(u8, inc.msg.method, "exit")) break;
+
+        // One bad message must not end the editor session.
+        self.handle(inc.msg) catch |e| {
+            std.log.warn("{s}: {t}", .{ inc.msg.method, e });
+            if (inc.msg.id) |id|
+                try rpc.writeError(&self.transport, self.gpa, id, -32603, @errorName(e));
+        };
     }
 }
 
+const Method = enum {
+    initialize,
+    shutdown,
+    @"textDocument/completion",
+    @"textDocument/didOpen",
+    @"textDocument/didChange",
+    @"textDocument/didClose",
+};
+
 fn handle(self: *Self, msg: rpc.Message) !void {
-    if (std.mem.eql(u8, msg.method, "initialize")) {
-        // a request MUST carry an id; a malformed id-less one gets an error, not a panic
-        const id = msg.id orelse return rpc.writeError(
-            &self.transport,
-            self.gpa,
-            null,
-            -32600, // InvalidRequest
-            "initialize requires an id",
-        );
-        return self.onInitialize(id);
-    }
-    if (std.mem.eql(u8, msg.method, "initialized")) {
-        // notification, ignore
-        return;
-    }
-    if (std.mem.eql(u8, msg.method, "textDocument/didOpen")) {
-        return self.onDidOpen(msg.params);
-    }
-    if (std.mem.eql(u8, msg.method, "textDocument/didChange")) {
-        return self.onDidChange(msg.params);
-    }
-    if (std.mem.eql(u8, msg.method, "textDocument/didClose")) {
-        return self.onDidClose(msg.params);
-    }
-    if (std.mem.eql(u8, msg.method, "textDocument/completion")) {
-        const id = msg.id orelse return rpc.writeError(
-            &self.transport,
-            self.gpa,
-            null,
-            -32600, // InvalidRequest
-            "textDocument/completion requires an id",
-        );
-        return self.onCompletion(id, msg.params);
-    }
-    if (std.mem.eql(u8, msg.method, "shutdown")) {
-        const id = msg.id orelse return rpc.writeError(
-            &self.transport,
-            self.gpa,
-            null,
-            -32600, // InvalidRequest
-            "shutdown requires an id",
-        );
-        return self.onShutdown(id);
-    }
-    if (std.mem.eql(u8, msg.method, "exit")) {
-        return;
+    const method = std.meta.stringToEnum(Method, msg.method) orelse {
+        // An unknown notification is ignored; an unknown request needs an answer.
+        const id = msg.id orelse return;
+        return rpc.writeError(&self.transport, self.gpa, id, -32601, "method not found");
+    };
+    switch (method) {
+        .@"textDocument/didOpen" => return self.onDidOpen(msg.params),
+        .@"textDocument/didChange" => return self.onDidChange(msg.params),
+        .@"textDocument/didClose" => return self.onDidClose(msg.params),
+        .initialize, .shutdown, .@"textDocument/completion" => {},
     }
 
-    // TODO: handle this error if request
+    // a request MUST carry an id; a malformed id-less one gets an error, not a panic
+    const id = msg.id orelse
+        return rpc.writeError(&self.transport, self.gpa, null, -32600, "request requires an id");
+    // After shutdown the only thing left to do is exit.
+    if (self.state == .shutting_down)
+        return rpc.writeError(&self.transport, self.gpa, id, -32600, "server is shutting down");
+    switch (method) {
+        .initialize => try self.onInitialize(id),
+        .shutdown => try self.onShutdown(id),
+        .@"textDocument/completion" => try self.onCompletion(id, msg.params),
+        else => unreachable, // notifications returned above
+    }
 }
 fn onInitialize(self: *Self, id: rpc.Message.Id) !void {
     try rpc.writeResponse(
@@ -109,6 +104,7 @@ fn onInitialize(self: *Self, id: rpc.Message.Id) !void {
         id,
         InitializeResult{ .capabilities = .{} }, // textDocumentSync defaults to 1 (Full)
     );
+    self.state = .running;
 }
 
 fn onDidOpen(self: *Self, params: json.Value) !void {
@@ -133,8 +129,9 @@ fn onDidChange(self: *Self, params: json.Value) !void {
         .{ .ignore_unknown_fields = true }, // clients send fields we don't model
     );
     defer parsed.deinit();
-    const last = parsed.value.contentChanges.len - 1;
-    const lc = parsed.value.contentChanges[last];
+    const changes = parsed.value.contentChanges;
+    if (changes.len == 0) return;
+    const lc = changes[changes.len - 1]; // Full sync: the last one is the whole text
     const td = parsed.value.textDocument;
     const doc = try self.docs.upsert(td.uri, td.version, lc.text);
 
@@ -180,15 +177,13 @@ fn onDidClose(self: *Self, params: json.Value) !void {
     self.docs.close(uri);
 }
 fn onShutdown(self: *Self, id: rpc.Message.Id) !void {
-    _ = id;
     self.state = .shutting_down;
+    try rpc.writeResponse(&self.transport, self.gpa, id, null); // result: null, per the spec
 }
 fn compileAndPublish(self: *Self, doc: *Document) !void {
     var arena = ArenaAllocator.init(self.gpa);
-    // var alloc = arena.allocator();
     defer arena.deinit();
 
-    // TODO: add in the diagnostics folder
     const diags = try diag.collect(
         arena.allocator(),
         doc.src,
@@ -203,5 +198,64 @@ fn compileAndPublish(self: *Self, doc: *Document) !void {
             .uri = doc.uri,
             .diagnostics = diags,
         },
+    );
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+const testing = std.testing;
+
+/// Run a whole session over in-memory pipes. Caller frees the server's output.
+fn session(comptime bodies: []const []const u8) ![]u8 {
+    comptime var input: []const u8 = "";
+    inline for (bodies) |body|
+        input = input ++ std.fmt.comptimePrint("Content-Length: {d}\r\n\r\n{s}", .{ body.len, body });
+
+    var in: std.Io.Reader = .fixed(input);
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    var server = init(testing.allocator, .{ .in = &in, .out = &out.writer, .gpa = testing.allocator });
+    defer server.deinit();
+    try server.run();
+    return out.toOwnedSlice();
+}
+
+fn expectContains(haystack: []const u8, needle: []const u8) !void {
+    if (std.mem.indexOf(u8, haystack, needle) == null) {
+        std.debug.print("missing {s}\nin {s}\n", .{ needle, haystack });
+        return error.TestExpectedContains;
+    }
+}
+
+test "shutdown is answered with a null result" {
+    const out = try session(&.{
+        \\{"jsonrpc":"2.0","id":7,"method":"shutdown"}
+        ,
+        \\{"jsonrpc":"2.0","method":"exit"}
+    });
+    defer testing.allocator.free(out);
+    try expectContains(out,
+        \\{"jsonrpc":"2.0","id":7,"result":null}
+    );
+}
+
+test "a bad message gets an error and the session goes on" {
+    const out = try session(&.{
+        "{not json",
+        \\{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{}}
+        ,
+        \\{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"a","version":1},"contentChanges":[]}}
+        ,
+        \\{"jsonrpc":"2.0","id":2,"method":"textDocument/hover"}
+        ,
+        \\{"jsonrpc":"2.0","id":"abc","method":"initialize","params":{}}
+    });
+    defer testing.allocator.free(out);
+    try expectContains(out, "-32700");
+    try expectContains(out, "-32603");
+    try expectContains(out, "-32601");
+    try expectContains(out,
+        \\"id":"abc","result"
     );
 }
