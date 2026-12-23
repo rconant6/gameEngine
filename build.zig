@@ -303,10 +303,6 @@ pub fn build(b: *std.Build) void {
     // Platform-specific: include path for linux files
     if (target.result.os.tag == .linux) {
         modules[@backingInt(M.platform)].addCSourceFile(.{
-            .file = b.path("src/platform/linux/xdg-shell-private.c"),
-            .flags = &.{},
-        });
-        modules[@backingInt(M.platform)].addCSourceFile(.{
             .file = b.path("src/platform/linux/linux-dmabuf-v1-private.c"),
             .flags = &.{},
         });
@@ -322,6 +318,7 @@ pub fn build(b: *std.Build) void {
             const wayland = addCHeader(b, target, optimize, "src/platform/linux/wayland_c.h");
             // The module's include paths don't reach the translate step.
             wayland.addIncludePath(b.path("src/platform/linux"));
+            for (linux.platform_libs) |lib| wayland.linkSystemLibrary(lib, .{});
             modules[@backingInt(M.platform)].addImport("wayland_c", wayland.createModule());
 
             if (selected_renderer == .vulkan) {
@@ -589,7 +586,7 @@ pub fn build(b: *std.Build) void {
     build_all.dependOn(&install_scene_lsp.step);
 
     // ========================================
-    // Platform-specific linking (Swift runtime on macOS, xdg_ for linux, no-op elsewhere)
+    // Platform-specific linking (Swift runtime on macOS, system libraries on Linux, no-op elsewhere)
     // ========================================
     linkPlatformLibraries(
         &.{ engine_lib, zixelart_exe, ui_playground_exe, player_exe, scene_editor_exe, pong_exe, brickles_exe, asteroids_exe },
@@ -660,7 +657,7 @@ fn linkPlatformLibraries(
         },
         .linux => for (artifacts) |artifact| {
             artifact.root_module.linkSystemLibrary("vulkan", .{});
-            artifact.root_module.linkSystemLibrary("wayland-client", .{});
+            for (linux.platform_libs) |lib| artifact.root_module.linkSystemLibrary(lib, .{});
         },
         else => {},
     }

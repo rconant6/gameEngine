@@ -11,9 +11,8 @@ const WlRegistry = faces.WlRegistry;
 const WlSeat = faces.WlSeat;
 const WlSeatCape = faces.WlSeatCape;
 const WlSurface = faces.WlSurface;
-const XdgSurface = faces.XdgSurface;
-const XdgToplevel = faces.XdgToplevel;
-const XdgWmBase = faces.XdgWmBase;
+const Keyboard = @import("Keyboard.zig");
+const Cursor = @import("Cursor.zig");
 const ZwpLinuxDmabuf = faces.ZwpLinuxDmabuf;
 const ZwpLinuxDmabufFeedback = faces.ZwpLinuxDmabufFeedback;
 const wire = @import("proxy.zig");
@@ -54,12 +53,18 @@ pub const WaylandState = struct {
     // proxies hold the pointer
     compositor: BoundObject(WlCompositor) = .{},
     dmabuf: BoundObject(ZwpLinuxDmabuf) = .{},
-    xdg_wm_base: BoundObject(XdgWmBase) = .{},
+    shm_name: u32 = 0,
+    shm: ?*c.wl_shm = null,
+    decor: ?*c.libdecor = null,
     seat: BoundObject(WlSeat) = .{},
     output: BoundObject(WlOutput) = .{},
     keyboard: BoundObject(WlKeyboard) = .{},
     pointer: BoundObject(WlPointer) = .{},
 
+    keymap: Keyboard = .{},
+    cursor: ?Cursor = null,
+    /// The pointer is over our picture, not over the title bar libdecor draws.
+    pointer_inside: bool = false,
     has_pointer: bool = false,
     has_keyboard: bool = false,
     mouse_x: i32 = 0,
@@ -71,8 +76,7 @@ pub const WaylandState = struct {
 
 pub const WindowState = struct {
     surface: BoundObject(WlSurface) = .{},
-    xdg_surface: BoundObject(XdgSurface) = .{},
-    xdg_toplevel: BoundObject(XdgToplevel) = .{},
+    frame: ?*c.libdecor_frame = null,
     dmabuf_feedback: ?wire.Proxy(ZwpLinuxDmabufFeedback) = null,
 
     should_close: bool = false,
@@ -83,9 +87,10 @@ pub const WindowState = struct {
     // The size the compositor gave us, in its units (physical pixels / scale).
     surface_width: u32,
     surface_height: u32,
-    // Proposed by xdg_toplevel, applied when xdg_surface confirms the batch.
-    pending_width: u32 = 0,
-    pending_height: u32 = 0,
+    // Size to go back to when leaving maximized or fullscreen.
+    floating_width: u32,
+    floating_height: u32,
+    configured: bool = false,
     scale: u32 = 1,
     events: EventRingBuffer,
 
@@ -109,16 +114,17 @@ pub const WindowState = struct {
 };
 
 pub const EventRingBuffer = struct {
+    const capacity = 256;
+
     alloc: Allocator,
     head: usize = 0,
     tail: usize = 0,
-    max: usize = 64,
     data: []Event,
 
     pub fn init(alloc: Allocator) !EventRingBuffer {
         return .{
             .alloc = alloc,
-            .data = try alloc.alloc(Event, 64),
+            .data = try alloc.alloc(Event, capacity),
         };
     }
 
@@ -127,12 +133,24 @@ pub const EventRingBuffer = struct {
     }
 
     pub fn push(self: *EventRingBuffer, e: Event) void {
-        self.data[self.tail % 64] = e;
+        if (self.tail != self.head) {
+            // A fast mouse sends many moves per frame and only the last one counts.
+            const last = &self.data[(self.tail - 1) % capacity];
+            if (e == .MouseMove and last.* == .MouseMove) {
+                const before = last.MouseMove;
+                last.* = e;
+                last.MouseMove.delta_x += before.delta_x;
+                last.MouseMove.delta_y += before.delta_y;
+                return;
+            }
+        }
+        if (self.tail - self.head == capacity) self.head += 1; // full: lose the oldest
+        self.data[self.tail % capacity] = e;
         self.tail += 1;
     }
     pub fn popFront(self: *EventRingBuffer) ?Event {
         if (self.head == self.tail) return null;
-        const event = self.data[self.head % 64];
+        const event = self.data[self.head % capacity];
         self.head += 1;
         return event;
     }

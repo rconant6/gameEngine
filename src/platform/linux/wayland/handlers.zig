@@ -13,9 +13,6 @@ const WlRegistry = faces.WlRegistry;
 const WlSeat = faces.WlSeat;
 const WlSeatCape = faces.WlSeatCape;
 const WlSurface = faces.WlSurface;
-const XdgSurface = faces.XdgSurface;
-const XdgToplevel = faces.XdgToplevel;
-const XdgWmBase = faces.XdgWmBase;
 const ZwpLinuxDmabuf = faces.ZwpLinuxDmabuf;
 const ZwpLinuxDmabufFeedback = faces.ZwpLinuxDmabufFeedback;
 const state = @import("state.zig");
@@ -50,9 +47,8 @@ pub fn onRegistryEvent(event: WlRegistry.Event, s_ctx: *anyopaque) !void {
             if (std.mem.eql(u8, g.interface, consts.wl_compositor)) {
                 ws.compositor.name = g.name;
                 ws.compositor.version = g.version;
-            } else if (std.mem.eql(u8, g.interface, consts.xdg_wm_base)) {
-                ws.xdg_wm_base.name = g.name;
-                ws.xdg_wm_base.version = g.version;
+            } else if (std.mem.eql(u8, g.interface, consts.wl_shm)) {
+                ws.shm_name = g.name;
             } else if (std.mem.eql(u8, g.interface, consts.wl_seat)) {
                 ws.seat.name = g.name;
                 ws.seat.version = g.version;
@@ -139,31 +135,52 @@ pub fn onOutputEvent(event: WlOutput.Event, s_ctx: *anyopaque) !void {
     }
 }
 
-pub fn onXdgWmBaseEvent(event: XdgWmBase.Event, s_ctx: *anyopaque) !void {
-    const ws: *WaylandState = @ptrCast(@alignCast(s_ctx));
-    switch (event) {
-        .ping => |p| {
-            const xdg_wm_base: *c.xdg_wm_base = @ptrCast(@alignCast(ws.xdg_wm_base.proxy.ptr));
-            c.xdg_wm_base_pong(xdg_wm_base, p.serial);
-        },
-    }
-}
-
 pub fn onKeyboardEvent(event: WlKeyboard.Event, s_ctx: *anyopaque) !void {
     const ws: *WaylandState = @ptrCast(@alignCast(s_ctx));
     switch (event) {
+        .keymap => |k| ws.keymap.load(k.format, k.fd, k.size),
+        .modifiers => |m| ws.keymap.setModifiers(
+            m.mods_depressed,
+            m.mods_latched,
+            m.mods_locked,
+            m.group,
+        ),
+        .repeat_info => |r| {
+            ws.keymap.repeat_rate = @intCast(@max(r.rate, 0));
+            ws.keymap.repeat_delay_ms = @intCast(@max(r.delay, 0));
+        },
         .key => |k| {
             const win = ws.active_window orelse return;
             const key = plat.mapToGameKeyCode(@intCast(k.key));
-            if (key == .Unused) return;
             if (k.state != 0) {
-                win.events.push(.{ .KeyPress = .{ .key = key, .modifiers = .{} } });
+                ws.keymap.press(k.key);
+                if (key != .Unused)
+                    win.events.push(.{ .KeyPress = .{ .key = key, .modifiers = .{} } });
+                if (ws.keymap.text(k.key)) |cp|
+                    win.events.push(.{ .TextInput = .{ .codepoint = cp } });
             } else {
-                win.events.push(.{ .KeyRelease = .{ .key = key, .modifiers = .{} } });
+                ws.keymap.release(k.key);
+                if (key != .Unused)
+                    win.events.push(.{ .KeyRelease = .{ .key = key, .modifiers = .{} } });
             }
         },
-        else => {},
+        .enter => {},
+        .leave => releaseHeldKeys(ws),
     }
+}
+
+/// Releases that happen while another window has focus never reach us, so a key
+/// held during Alt+Tab would stay down forever.
+fn releaseHeldKeys(ws: *WaylandState) void {
+    ws.keymap.repeat_key = null;
+    const win = ws.active_window orelse return;
+    var held = ws.keymap.held.iterator(.{});
+    while (held.next()) |code| {
+        const key = plat.mapToGameKeyCode(@intCast(code));
+        if (key != .Unused)
+            win.events.push(.{ .KeyRelease = .{ .key = key, .modifiers = .{} } });
+    }
+    ws.keymap.held = .empty;
 }
 
 pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
@@ -171,10 +188,23 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
     switch (event) {
         .enter => |ent| {
             const win = ws.active_window orelse return;
+            // libdecor's title bar surfaces send their events here too.
+            ws.pointer_inside = @as(*anyopaque, @ptrCast(ent.surface.ptr)) == win.surface.proxy.ptr;
+            if (!ws.pointer_inside) return;
+            if (ws.cursor) |cursor|
+                cursor.show(@ptrCast(@alignCast(ws.pointer.proxy.ptr)), ent.serial);
             ws.mouse_x, ws.mouse_y = win.toLogical(ent.surface_x.toF32(), ent.surface_y.toF32());
+            // No motion event follows until the mouse moves again, and a click may come first.
+            win.events.push(.{ .MouseMove = .{
+                .x = ws.mouse_x,
+                .y = ws.mouse_y,
+                .delta_x = 0,
+                .delta_y = 0,
+            } });
         },
-        .leave => {},
+        .leave => ws.pointer_inside = false,
         .motion => |m| {
+            if (!ws.pointer_inside) return;
             const win = ws.active_window orelse return;
             const new_x, const new_y = win.toLogical(m.surface_x.toF32(), m.surface_y.toF32());
             win.events.push(.{ .MouseMove = .{
@@ -187,6 +217,7 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
             ws.mouse_y = new_y;
         },
         .button => |b| {
+            if (!ws.pointer_inside) return;
             const win = ws.active_window orelse return;
             // Linux evdev button codes: BTN_LEFT=272 BTN_RIGHT=273 BTN_MIDDLE=274
             const game_button: plat.MouseButton = switch (b.button) {
@@ -212,6 +243,7 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
             }
         },
         .axis => |a| {
+            if (!ws.pointer_inside) return;
             const win = ws.active_window orelse return;
             // Normalize: compositors typically send ~10.0 per scroll notch.
             // Invert vertical so scroll-up = positive y.
@@ -267,32 +299,58 @@ pub fn onSurfaceEvent(_: WlSurface.Event, _: *anyopaque) !void {
     // commit in between would pair an acked size with an old-sized buffer.
 }
 
-pub fn onXdgToplevelEvent(event: XdgToplevel.Event, w_ctx: *anyopaque) !void {
-    const win: *WindowState = @ptrCast(@alignCast(w_ctx));
-    switch (event) {
-        .close => win.should_close = true,
-        // 0 means "you choose".
-        .configure => |cfg| {
-            win.pending_width = if (cfg.width > 0) @intCast(cfg.width) else win.surface_width;
-            win.pending_height = if (cfg.height > 0) @intCast(cfg.height) else win.surface_height;
-        },
-        .configure_bounds, .wm_capabilites => {},
-    }
+// libdecor owns the xdg-shell objects. Where the desktop draws title bars it asks
+// for one; where it doesn't (GNOME) it draws its own around our surface.
+pub var frame_interface: c.libdecor_frame_interface = .{
+    .configure = onFrameConfigure,
+    .close = onFrameClose,
+    .commit = onFrameCommit,
+    .dismiss_popup = onFrameDismissPopup,
+};
+pub var decor_interface: c.libdecor_interface = .{ .@"error" = onDecorError };
+
+fn onDecorError(_: ?*c.libdecor, _: c.enum_libdecor_error, message: [*c]const u8) callconv(.c) void {
+    log.err(.platform, "libdecor: {s}", .{std.mem.span(message)});
 }
 
-pub fn onXdgSurfaceEvent(event: XdgSurface.Event, w_ctx: *anyopaque) !void {
-    const win: *WindowState = @ptrCast(@alignCast(w_ctx));
-    switch (event) {
-        .configure => |cfg| {
-            const xdg_surface: *c.xdg_surface = @ptrCast(@alignCast(win.xdg_surface.proxy.ptr));
-            c.xdg_surface_ack_configure(xdg_surface, cfg.serial);
+fn onFrameConfigure(
+    frame: ?*c.libdecor_frame,
+    config: ?*c.libdecor_configuration,
+    w_ctx: ?*anyopaque,
+) callconv(.c) void {
+    const win: *WindowState = @ptrCast(@alignCast(w_ctx.?));
 
-            if (win.pending_width == 0 or win.pending_height == 0) return;
-            if (win.pending_width == win.surface_width and
-                win.pending_height == win.surface_height) return;
-            win.surface_width = win.pending_width;
-            win.surface_height = win.pending_height;
-            win.pushResize();
-        },
+    // No size means "you choose": the last one the user gave the floating window.
+    var width: c_int = @intCast(win.floating_width);
+    var height: c_int = @intCast(win.floating_height);
+    if (!c.libdecor_configuration_get_content_size(config, frame, &width, &height)) {
+        width = @intCast(win.floating_width);
+        height = @intCast(win.floating_height);
     }
+    width = @max(width, 1);
+    height = @max(height, 1);
+
+    const frame_state = c.libdecor_state_new(width, height);
+    c.libdecor_frame_commit(frame, frame_state, config);
+    c.libdecor_state_free(frame_state);
+
+    if (c.libdecor_frame_is_floating(frame)) {
+        win.floating_width = @intCast(width);
+        win.floating_height = @intCast(height);
+    }
+    win.configured = true;
+    if (width == win.surface_width and height == win.surface_height) return;
+    win.surface_width = @intCast(width);
+    win.surface_height = @intCast(height);
+    win.pushResize();
 }
+
+fn onFrameClose(_: ?*c.libdecor_frame, w_ctx: ?*anyopaque) callconv(.c) void {
+    const win: *WindowState = @ptrCast(@alignCast(w_ctx.?));
+    win.should_close = true;
+}
+
+// The next present commits our surface, and with it whatever libdecor changed.
+fn onFrameCommit(_: ?*c.libdecor_frame, _: ?*anyopaque) callconv(.c) void {}
+
+fn onFrameDismissPopup(_: ?*c.libdecor_frame, _: [*c]const u8, _: ?*anyopaque) callconv(.c) void {}

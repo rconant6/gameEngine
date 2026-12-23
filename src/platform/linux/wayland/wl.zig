@@ -157,7 +157,7 @@ pub const WlKeyboard = struct {
     pub const Event = union(enum) {
         keymap: struct {
             format: u32,
-            fd: void,
+            fd: i32,
             size: u32,
         },
         enter: struct {
@@ -183,8 +183,8 @@ pub const WlKeyboard = struct {
             group: u32,
         },
         repeat_info: struct {
-            rate: u32,
-            delay: u32,
+            rate: i32,
+            delay: i32,
         },
     };
 };

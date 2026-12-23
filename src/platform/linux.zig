@@ -37,8 +37,7 @@ pub const Window = struct {
         active_window = null;
         if (self.state.dmabuf_feedback) |feedback|
             c.zwp_linux_dmabuf_feedback_v1_destroy(@ptrCast(@alignCast(feedback.ptr)));
-        c.xdg_toplevel_destroy(@ptrCast(@alignCast(self.state.xdg_toplevel.proxy.ptr)));
-        c.xdg_surface_destroy(@ptrCast(@alignCast(self.state.xdg_surface.proxy.ptr)));
+        if (self.state.frame) |frame| c.libdecor_frame_unref(frame);
         c.wl_surface_destroy(@ptrCast(@alignCast(self.state.surface.proxy.ptr)));
 
         persistent.destroy(self);
@@ -83,14 +82,10 @@ pub fn init(p_gpa: Allocator, io: std.Io, env: *std.process.Environ.Map) !void {
     ws.compositor.proxy = .{ .ptr = compositor_raw, .handler = handlers.onCompositorEvent, .ctx = ws };
     ws.compositor.proxy.listen();
 
-    const xdg_raw = c.wl_registry_bind(
-        ws.registry,
-        ws.xdg_wm_base.name,
-        &c.xdg_wm_base_interface,
-        @min(ws.xdg_wm_base.version, 1),
-    ) orelse return error.WaylandBindXdgFailed;
-    ws.xdg_wm_base.proxy = .{ .ptr = xdg_raw, .handler = handlers.onXdgWmBaseEvent, .ctx = ws };
-    ws.xdg_wm_base.proxy.listen();
+    if (ws.shm_name != 0)
+        ws.shm = @ptrCast(@alignCast(c.wl_registry_bind(ws.registry, ws.shm_name, &c.wl_shm_interface, 1)));
+
+    ws.decor = c.libdecor_new(ws.display, &handlers.decor_interface) orelse return error.LibdecorInitFailed;
 
     if (ws.seat.name != 0) {
         const seat_raw = c.wl_registry_bind(
@@ -144,7 +139,10 @@ pub fn deinit() void {
         c.wl_proxy_destroy(@ptrCast(@alignCast(ws.output.proxy.ptr)));
     if (ws.seat.name != 0)
         c.wl_proxy_destroy(@ptrCast(@alignCast(ws.seat.proxy.ptr)));
-    c.xdg_wm_base_destroy(@ptrCast(@alignCast(ws.xdg_wm_base.proxy.ptr)));
+    if (ws.decor) |decor| c.libdecor_unref(decor);
+    if (ws.cursor) |cursor| cursor.deinit();
+    if (ws.shm) |shm| c.wl_shm_destroy(shm);
+    ws.keymap.deinit();
     c.wl_proxy_destroy(@ptrCast(@alignCast(ws.compositor.proxy.ptr)));
     c.wl_registry_destroy(ws.registry);
     c.wl_display_disconnect(ws.display);
@@ -167,6 +165,8 @@ pub fn createWindow(config: WindowConfig) !*Window {
         .height = config.height,
         .surface_width = config.width,
         .surface_height = config.height,
+        .floating_width = config.width,
+        .floating_height = config.height,
         .scale = scale,
         .events = try .init(persistent),
     };
@@ -192,29 +192,32 @@ pub fn createWindow(config: WindowConfig) !*Window {
         _ = c.wl_display_roundtrip(ws.display); // receive dmabuf feedback → populates ws.dmafeedback.target_device
     }
 
-    const xdg_base: *c.xdg_wm_base = @ptrCast(@alignCast(ws.xdg_wm_base.proxy.ptr));
-    const xdg_surf = c.xdg_wm_base_get_xdg_surface(xdg_base, surface) orelse return error.XdgSurfaceCreateFailed;
-    win.state.xdg_surface.proxy = .{ .ptr = @ptrCast(xdg_surf), .handler = handlers.onXdgSurfaceEvent, .ctx = &win.state };
-    win.state.xdg_surface.proxy.listen();
+    if (ws.cursor == null) {
+        if (ws.shm) |shm| ws.cursor = .init(shm, compositor, scale);
+    }
 
-    const toplevel = c.xdg_surface_get_toplevel(xdg_surf) orelse return error.ToplevelCreateFailed;
-    win.state.xdg_toplevel.proxy = .{ .ptr = @ptrCast(toplevel), .handler = handlers.onXdgToplevelEvent, .ctx = &win.state };
-    win.state.xdg_toplevel.proxy.listen();
+    const frame = c.libdecor_decorate(ws.decor, surface, &handlers.frame_interface, &win.state) orelse
+        return error.LibdecorFrameFailed;
+    win.state.frame = frame;
 
     const title_z = try persistent.dupeSentinel(u8, config.title, 0);
     defer persistent.free(title_z);
-    c.xdg_toplevel_set_title(toplevel, title_z.ptr);
+    c.libdecor_frame_set_title(frame, title_z.ptr);
+    c.libdecor_frame_set_app_id(frame, title_z.ptr);
 
-    if (config.fullscreen) c.xdg_toplevel_set_fullscreen(toplevel, null);
+    if (config.fullscreen) c.libdecor_frame_set_fullscreen(frame, null);
     if (!config.resizable) {
-        c.xdg_toplevel_set_min_size(toplevel, @intCast(config.width), @intCast(config.height));
-        c.xdg_toplevel_set_max_size(toplevel, @intCast(config.width), @intCast(config.height));
+        c.libdecor_frame_unset_capabilities(frame, c.LIBDECOR_ACTION_RESIZE);
+        c.libdecor_frame_set_min_content_size(frame, @intCast(config.width), @intCast(config.height));
+        c.libdecor_frame_set_max_content_size(frame, @intCast(config.width), @intCast(config.height));
     }
 
-    // The first commit carries no buffer: it asks for a size. The answer arrives
-    // as configure, and a size other than ours is queued as a WindowResize.
-    c.wl_surface_commit(surface);
-    _ = c.wl_display_roundtrip(ws.display);
+    // Nothing may be drawn before the compositor has answered with a size. A size
+    // other than ours is queued as a WindowResize.
+    c.libdecor_frame_map(frame);
+    while (!win.state.configured) {
+        if (c.libdecor_dispatch(ws.decor, -1) < 0) return error.WaylandConnectionLost;
+    }
 
     win.handle = .{
         .display = @ptrCast(ws.display),
@@ -239,27 +242,14 @@ pub fn pollNextEvent() ?Event {
 /// driver reads the same socket on its own queue, so data being ready doesn't
 /// mean any of it is ours: wl_display_dispatch could wait forever here.
 fn pumpDisplay() void {
-    while (c.wl_display_prepare_read(ws.display) != 0)
-        _ = c.wl_display_dispatch_pending(ws.display);
-    _ = c.wl_display_flush(ws.display);
-
-    var pfd = [_]std.posix.pollfd{.{
-        .fd = c.wl_display_get_fd(ws.display),
-        .events = std.posix.POLL.IN,
-        .revents = 0,
-    }};
-    const ready = std.posix.poll(&pfd, 0) catch 0;
-    if (ready > 0) {
-        _ = c.wl_display_read_events(ws.display);
-    } else {
-        c.wl_display_cancel_read(ws.display);
-    }
-    _ = c.wl_display_dispatch_pending(ws.display);
+    const win = active_window orelse return;
+    const result = c.libdecor_dispatch(ws.decor, 0); // also runs its title bar plugin
 
     // The connection is gone, and with it the window.
-    if (c.wl_display_get_error(ws.display) != 0) {
-        if (active_window) |win| win.state.should_close = true;
-    }
+    if (result < 0 or c.wl_display_get_error(ws.display) != 0) win.state.should_close = true;
+
+    if (ws.keymap.nextRepeat()) |cp|
+        win.state.events.push(.{ .TextInput = .{ .codepoint = cp } });
 }
 
 pub fn waitEvent() Event {

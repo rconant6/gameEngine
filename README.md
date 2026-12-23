@@ -43,15 +43,16 @@ is vendored in `vendor/color`.
 Requires **Zig 0.17**. On macOS the build also compiles the Swift platform
 layer and Metal shaders for you.
 
-On Linux it needs a Wayland session, a Vulkan driver, `glslc`, and the Vulkan and
-Wayland headers:
+On Linux it needs a Wayland session, a Vulkan driver, `glslc`, and a few system
+libraries:
 
 ```bash
-sudo apt install glslc libvulkan-dev libwayland-dev   # Debian / Ubuntu
+# Debian / Ubuntu
+sudo apt install glslc pkg-config libvulkan-dev libwayland-dev \
+    libxkbcommon-dev libdecor-0-dev libdecor-0-plugin-1-cairo
 ```
 
-Not on Linux yet: typing into text fields, the clipboard, cursor lock, and title
-bars on desktops that expect apps to draw their own (GNOME).
+Not on Linux yet: the clipboard and cursor lock.
 
 ```bash
 # Play the demos
@@ -63,6 +64,7 @@ zig build asteroids     # templates + a code-driven game loop
 zig build zixelart      # pixel-art editor
 zig build sceneEdit     # scene-file editor
 zig build ui            # UI playground
+zig build lsp           # language server for the new .scene grammar
 
 # Build everything without running
 zig build build-all

@@ -3,6 +3,15 @@ const parent = @import("../build.zig");
 
 const RendererBackend = parent.RendererBackend;
 
+/// Windowing and input. Names are pkg-config's: libdecor's headers sit in a
+/// versioned folder that only pkg-config knows.
+pub const platform_libs = [_][]const u8{
+    "wayland-client", // the connection to the desktop
+    "wayland-cursor", // the mouse arrow
+    "libdecor-0", // title bars
+    "xkbcommon", // keyboard layouts -> typed text
+};
+
 /// Link Linux-specific libraries onto a module.
 pub fn configureModule(
     b: *std.Build,
@@ -14,7 +23,7 @@ pub fn configureModule(
     switch (renderer) {
         .vulkan => {
             module.linkSystemLibrary("vulkan", .{});
-            module.linkSystemLibrary("wayland-client", .{});
+            for (platform_libs) |lib| module.linkSystemLibrary(lib, .{});
         },
         .opengl => @panic("OpenGL is not currently supported on Linux"),
         .metal => @panic("Metal is not available on Linux"),
