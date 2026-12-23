@@ -22,7 +22,7 @@ const Event = plat.Event;
 
 pub fn BoundObject(comptime T: type) type {
     return struct {
-        name: u32 = 0,
+        name: u32 = 0, // 0 = the compositor does not offer it
         version: u32 = 0,
         proxy: wire.Proxy(T) = undefined,
     };
@@ -35,18 +35,10 @@ pub const OutputInfo = struct {
     scale: i32 = 0,
 };
 
-pub const DmabufFormatEntry = extern struct {
-    format: u32,
-    padding: u32,
-    modifier: u64,
-};
-
 pub const DmabufFeedback = struct {
     // Resolved feedback — populated after the done event
     main_device: u64 = 0,
     target_device: u64 = 0,
-    format_table: []const DmabufFormatEntry = &.{},
-    format_table_mapped_size: usize = 0,
 
     // Transient state accumulated across a single tranche
     current_tranche_device: u64 = 0,
@@ -58,12 +50,13 @@ pub const WaylandState = struct {
     // raw c pointers
     display: *c.wl_display,
     registry: *c.wl_registry,
+    registry_proxy: wire.Proxy(WlRegistry) = undefined,
     // proxies hold the pointer
-    compositor: BoundObject(WlCompositor),
-    dmabuf: BoundObject(ZwpLinuxDmabuf),
-    xdg_wm_base: BoundObject(XdgWmBase),
-    seat: BoundObject(WlSeat),
-    output: BoundObject(WlOutput),
+    compositor: BoundObject(WlCompositor) = .{},
+    dmabuf: BoundObject(ZwpLinuxDmabuf) = .{},
+    xdg_wm_base: BoundObject(XdgWmBase) = .{},
+    seat: BoundObject(WlSeat) = .{},
+    output: BoundObject(WlOutput) = .{},
     keyboard: BoundObject(WlKeyboard) = .{},
     pointer: BoundObject(WlPointer) = .{},
 
@@ -73,23 +66,46 @@ pub const WaylandState = struct {
     mouse_y: i32 = 0,
     output_info: OutputInfo = .{},
     dmafeedback: DmabufFeedback = .{},
-    active_events: ?*EventRingBuffer = null,
+    active_window: ?*WindowState = null,
 };
 
 pub const WindowState = struct {
-    surface: BoundObject(WlSurface),
-    xdg_surface: BoundObject(XdgSurface),
-    xdg_toplevel: BoundObject(XdgToplevel),
-    dmabuf_feedback: wire.Proxy(ZwpLinuxDmabufFeedback) = undefined,
+    surface: BoundObject(WlSurface) = .{},
+    xdg_surface: BoundObject(XdgSurface) = .{},
+    xdg_toplevel: BoundObject(XdgToplevel) = .{},
+    dmabuf_feedback: ?wire.Proxy(ZwpLinuxDmabufFeedback) = null,
 
-    configure_serial: u32 = 0,
-    configured: bool = false,
     should_close: bool = false,
+    // The size the app asked for and lays out in. It never changes: like the Mac
+    // window, a resize stretches the picture.
     width: u32,
     height: u32,
-    configured_width: u32 = 0,
-    configured_height: u32 = 0,
+    // The size the compositor gave us, in its units (physical pixels / scale).
+    surface_width: u32,
+    surface_height: u32,
+    // Proposed by xdg_toplevel, applied when xdg_surface confirms the batch.
+    pending_width: u32 = 0,
+    pending_height: u32 = 0,
+    scale: u32 = 1,
     events: EventRingBuffer,
+
+    /// Surface coordinates (what the pointer reports) -> app coordinates.
+    pub fn toLogical(self: *const WindowState, x: f32, y: f32) struct { i32, i32 } {
+        return .{
+            @intFromFloat(x * ratio(self.width, self.surface_width)),
+            @intFromFloat(y * ratio(self.height, self.surface_height)),
+        };
+    }
+    fn ratio(logical: u32, surface: u32) f32 {
+        return @as(f32, @floatFromInt(logical)) / @as(f32, @floatFromInt(@max(surface, 1)));
+    }
+
+    pub fn pushResize(self: *WindowState) void {
+        self.events.push(.{ .WindowResize = .{
+            .width = self.surface_width * self.scale,
+            .height = self.surface_height * self.scale,
+        } });
+    }
 };
 
 pub const EventRingBuffer = struct {

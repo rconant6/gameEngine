@@ -114,7 +114,12 @@ pub const App = struct {
     pub fn beginFrame(self: *App) !void {
         self.mem.tickFrame();
         plat.clearInputStates();
-        while (plat.pollEvent()) |_| {}
+        while (plat.pollEvent()) |event| {
+            switch (event) {
+                .WindowResize => |size| try self.renderer.resize(size.width, size.height),
+                else => {},
+            }
+        }
         self.renderer.beginFrame() catch |err| {
             log.err(.renderer, "BeginFrame failed: {any}", .{err});
         };

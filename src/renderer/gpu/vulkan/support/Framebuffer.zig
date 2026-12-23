@@ -8,17 +8,20 @@ pub fn init(
     gpa: Allocator,
     dev: Device,
     render_pass: Renderpass,
+    msaa_view: vk.VkImageView,
     views: []vk.VkImageView,
     extent: vk.VkExtent2D,
 ) ![]vk.VkFramebuffer {
     const buffers = try gpa.alloc(vk.VkFramebuffer, views.len);
 
     for (views, 0..) |view, i| {
+        // Same order as the attachments in RenderPass.
+        const attachments = [_]vk.VkImageView{ msaa_view, view };
         var create_info: vk.VkFramebufferCreateInfo = .{};
         create_info.sType = vk.VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         create_info.renderPass = render_pass.handle;
-        create_info.attachmentCount = 1;
-        create_info.pAttachments = &view;
+        create_info.attachmentCount = attachments.len;
+        create_info.pAttachments = &attachments;
         create_info.width = extent.width;
         create_info.height = extent.height;
         create_info.layers = 1;

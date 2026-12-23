@@ -75,10 +75,38 @@ pub fn onSeatEvent(event: WlSeat.Event, s_ctx: *anyopaque) !void {
     switch (event) {
         .capabilities => |cap| {
             log.info(.platform, "Seat capes: {d}", .{cap.capes});
-            ws.has_pointer = (cap.capes & WlSeatCape.pointer) != 0;
-            ws.has_keyboard = (cap.capes & WlSeatCape.keyboard) != 0;
+            bindDevices(ws, cap.capes);
         },
         .name => |s| log.info(.platform, "Seat name: {s}", .{s.name}),
+    }
+}
+
+/// Sent at startup and again whenever a device is plugged in or removed.
+fn bindDevices(ws: *WaylandState, capes: u32) void {
+    const seat: *c.wl_seat = @ptrCast(@alignCast(ws.seat.proxy.ptr));
+
+    const want_pointer = (capes & WlSeatCape.pointer) != 0;
+    if (want_pointer and !ws.has_pointer) {
+        if (c.wl_seat_get_pointer(seat)) |raw| {
+            ws.pointer.proxy = .{ .ptr = @ptrCast(raw), .handler = onPointerEvent, .ctx = ws };
+            ws.pointer.proxy.listen();
+            ws.has_pointer = true;
+        }
+    } else if (!want_pointer and ws.has_pointer) {
+        c.wl_pointer_release(@ptrCast(@alignCast(ws.pointer.proxy.ptr)));
+        ws.has_pointer = false;
+    }
+
+    const want_keyboard = (capes & WlSeatCape.keyboard) != 0;
+    if (want_keyboard and !ws.has_keyboard) {
+        if (c.wl_seat_get_keyboard(seat)) |raw| {
+            ws.keyboard.proxy = .{ .ptr = @ptrCast(raw), .handler = onKeyboardEvent, .ctx = ws };
+            ws.keyboard.proxy.listen();
+            ws.has_keyboard = true;
+        }
+    } else if (!want_keyboard and ws.has_keyboard) {
+        c.wl_keyboard_release(@ptrCast(@alignCast(ws.keyboard.proxy.ptr)));
+        ws.has_keyboard = false;
     }
 }
 
@@ -125,13 +153,13 @@ pub fn onKeyboardEvent(event: WlKeyboard.Event, s_ctx: *anyopaque) !void {
     const ws: *WaylandState = @ptrCast(@alignCast(s_ctx));
     switch (event) {
         .key => |k| {
-            const events = ws.active_events orelse return;
+            const win = ws.active_window orelse return;
             const key = plat.mapToGameKeyCode(@intCast(k.key));
             if (key == .Unused) return;
             if (k.state != 0) {
-                events.push(.{ .KeyPress = .{ .key = key, .modifiers = .{} } });
+                win.events.push(.{ .KeyPress = .{ .key = key, .modifiers = .{} } });
             } else {
-                events.push(.{ .KeyRelease = .{ .key = key, .modifiers = .{} } });
+                win.events.push(.{ .KeyRelease = .{ .key = key, .modifiers = .{} } });
             }
         },
         else => {},
@@ -142,15 +170,14 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
     const ws: *WaylandState = @ptrCast(@alignCast(s_ctx));
     switch (event) {
         .enter => |ent| {
-            ws.mouse_x = @intFromFloat(ent.surface_x.toF32());
-            ws.mouse_y = @intFromFloat(ent.surface_y.toF32());
+            const win = ws.active_window orelse return;
+            ws.mouse_x, ws.mouse_y = win.toLogical(ent.surface_x.toF32(), ent.surface_y.toF32());
         },
         .leave => {},
         .motion => |m| {
-            const new_x: i32 = @intFromFloat(m.surface_x.toF32());
-            const new_y: i32 = @intFromFloat(m.surface_y.toF32());
-            const events = ws.active_events orelse return;
-            events.push(.{ .MouseMove = .{
+            const win = ws.active_window orelse return;
+            const new_x, const new_y = win.toLogical(m.surface_x.toF32(), m.surface_y.toF32());
+            win.events.push(.{ .MouseMove = .{
                 .x = new_x,
                 .y = new_y,
                 .delta_x = new_x - ws.mouse_x,
@@ -160,7 +187,7 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
             ws.mouse_y = new_y;
         },
         .button => |b| {
-            const events = ws.active_events orelse return;
+            const win = ws.active_window orelse return;
             // Linux evdev button codes: BTN_LEFT=272 BTN_RIGHT=273 BTN_MIDDLE=274
             const game_button: plat.MouseButton = switch (b.button) {
                 272 => .Left,
@@ -171,13 +198,13 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
                 else => return,
             };
             if (b.state != 0) {
-                events.push(.{ .MouseButtonPress = .{
+                win.events.push(.{ .MouseButtonPress = .{
                     .button = game_button,
                     .x = ws.mouse_x,
                     .y = ws.mouse_y,
                 } });
             } else {
-                events.push(.{ .MouseButtonRelease = .{
+                win.events.push(.{ .MouseButtonRelease = .{
                     .button = game_button,
                     .x = ws.mouse_x,
                     .y = ws.mouse_y,
@@ -185,11 +212,11 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
             }
         },
         .axis => |a| {
-            const events = ws.active_events orelse return;
+            const win = ws.active_window orelse return;
             // Normalize: compositors typically send ~10.0 per scroll notch.
             // Invert vertical so scroll-up = positive y.
             const delta = a.value.toF32() / 10.0;
-            events.push(.{ .MouseWheel = switch (a.axis) {
+            win.events.push(.{ .MouseWheel = switch (a.axis) {
                 0 => .{ .delta_x = 0.0, .delta_y = -delta },
                 1 => .{ .delta_x = delta, .delta_y = 0.0 },
                 else => return,
@@ -205,29 +232,8 @@ pub fn onZwpLinuxDmabuf(_: ZwpLinuxDmabuf.Event, _: *anyopaque) !void {}
 pub fn onZwpLInuxDmabufFeedback(event: ZwpLinuxDmabufFeedback.Event, s_ctx: *anyopaque) !void {
     const ws: *WaylandState = @ptrCast(@alignCast(s_ctx));
     switch (event) {
-        .format_table => |ft| {
-            if (ws.dmafeedback.format_table.len > 0) {
-                var raw: [*]align(std.heap.pageSize()) u8 = @ptrCast(
-                    @alignCast(@constCast(ws.dmafeedback.format_table.ptr)),
-                );
-                std.posix.munmap(raw[0..ws.dmafeedback.format_table_mapped_size]);
-            }
-            const mapped = try std.posix.mmap(
-                null,
-                ft.size,
-                .{ .READ = true },
-                .{ .TYPE = .PRIVATE },
-                ft.fd,
-                0,
-            );
-            _ = std.c.close(ft.fd);
-            const entry_count = ft.size / @sizeOf(state.DmabufFormatEntry);
-            ws.dmafeedback.format_table = std.mem.bytesAsSlice(
-                state.DmabufFormatEntry,
-                mapped,
-            )[0..entry_count];
-            ws.dmafeedback.format_table_mapped_size = ft.size;
-        },
+        // Formats are Vulkan's business. We own the fd, so close it.
+        .format_table => |ft| _ = std.c.close(ft.fd),
         .main_device => |md| {
             ws.dmafeedback.main_device = std.mem.readInt(u64, md.device.data[0..8], .little);
             log.info(.platform, "DmaBuf main device: {d}", .{ws.dmafeedback.main_device});
@@ -255,31 +261,20 @@ pub fn onZwpLInuxDmabufFeedback(event: ZwpLinuxDmabufFeedback.Event, s_ctx: *any
 }
 
 // MARK: Window Specific Handlers
-pub fn onSurfaceEvent(event: WlSurface.Event, w_ctx: *anyopaque) !void {
-    const win: *WindowState = @ptrCast(@alignCast(w_ctx));
-    switch (event) {
-        .enter => {
-            const surf: *c.wl_surface = @ptrCast(@alignCast(win.surface.proxy.ptr));
-            c.wl_surface_commit(surf);
-        },
-        .preferred_buffer_scale => |s| {
-            const surf: *c.wl_surface = @ptrCast(@alignCast(win.surface.proxy.ptr));
-            c.wl_surface_set_buffer_scale(surf, s.factor);
-            c.wl_surface_commit(surf);
-        },
-        else => |ev| {
-            log.warn(.platform, "WlSurface Event {t} is not implemented", .{ev});
-        },
-    }
+pub fn onSurfaceEvent(_: WlSurface.Event, _: *anyopaque) !void {
+    // enter/leave say which output we are on. Scale is read from the output once,
+    // in createWindow. Never commit here: the renderer's present does that, and a
+    // commit in between would pair an acked size with an old-sized buffer.
 }
 
 pub fn onXdgToplevelEvent(event: XdgToplevel.Event, w_ctx: *anyopaque) !void {
     const win: *WindowState = @ptrCast(@alignCast(w_ctx));
     switch (event) {
         .close => win.should_close = true,
+        // 0 means "you choose".
         .configure => |cfg| {
-            if (cfg.width > 0) win.configured_width = @intCast(cfg.width);
-            if (cfg.height > 0) win.configured_height = @intCast(cfg.height);
+            win.pending_width = if (cfg.width > 0) @intCast(cfg.width) else win.surface_width;
+            win.pending_height = if (cfg.height > 0) @intCast(cfg.height) else win.surface_height;
         },
         .configure_bounds, .wm_capabilites => {},
     }
@@ -289,11 +284,15 @@ pub fn onXdgSurfaceEvent(event: XdgSurface.Event, w_ctx: *anyopaque) !void {
     const win: *WindowState = @ptrCast(@alignCast(w_ctx));
     switch (event) {
         .configure => |cfg| {
-            win.configure_serial = cfg.serial;
             const xdg_surface: *c.xdg_surface = @ptrCast(@alignCast(win.xdg_surface.proxy.ptr));
             c.xdg_surface_ack_configure(xdg_surface, cfg.serial);
-            const surf: *c.wl_surface = @ptrCast(@alignCast(win.surface.proxy.ptr));
-            c.wl_surface_commit(surf);
+
+            if (win.pending_width == 0 or win.pending_height == 0) return;
+            if (win.pending_width == win.surface_width and
+                win.pending_height == win.surface_height) return;
+            win.surface_width = win.pending_width;
+            win.surface_height = win.pending_height;
+            win.pushResize();
         },
     }
 }

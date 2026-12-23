@@ -5,7 +5,8 @@ const Self = @This();
 
 handle: *vk.struct_VkSurfaceKHR_T,
 
-const WaylandHandles = struct {
+/// Must match `WindowHandle` in platform/linux.zig.
+pub const WaylandHandles = extern struct {
     display: *anyopaque,
     surface: *anyopaque,
     drm_device: u64,

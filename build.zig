@@ -324,6 +324,7 @@ pub fn build(b: *std.Build) void {
             if (selected_renderer == .vulkan) {
                 const vulkan = addCHeader(b, target, optimize, "src/renderer/gpu/vulkan/vulkan_c.h");
                 modules[@backingInt(M.renderer)].addImport("vulkan_c", vulkan.createModule());
+                linux.addShaders(b, modules[@backingInt(M.renderer)]);
             }
         },
         else => {},

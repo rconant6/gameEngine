@@ -28,7 +28,7 @@ engine runs them. The two demos below were built that way — **Brickles** with
 | **scene DSL** | Declarative `.scene` / `.template` format — entities, components, input/collision triggers, HUD text bound to state vars |
 | **ZixelArt** | A pixel-art editor for making sprites |
 | **scene editor** | An editor for scene files |
-| **renderer** | GPU renderer — Metal (macOS). The Vulkan backend (Linux) is in progress; OpenGL is a stub |
+| **renderer** | GPU renderer — Metal (macOS), Vulkan (Linux). OpenGL is a stub |
 | **platform** | Native windowing/input — macOS (Swift/AppKit), Linux (Wayland), Windows (Win32) |
 
 ~28k lines of Zig across cleanly separated modules (`math`, `visual`, `platform`,
@@ -41,8 +41,17 @@ is vendored in `vendor/color`.
 ## Quick start
 
 Requires **Zig 0.17**. On macOS the build also compiles the Swift platform
-layer and Metal shaders for you. **macOS is the only platform that runs today**:
-the Linux build stops at the unfinished Vulkan renderer.
+layer and Metal shaders for you.
+
+On Linux it needs a Wayland session, a Vulkan driver, `glslc`, and the Vulkan and
+Wayland headers:
+
+```bash
+sudo apt install glslc libvulkan-dev libwayland-dev   # Debian / Ubuntu
+```
+
+Not on Linux yet: typing into text fields, the clipboard, cursor lock, and title
+bars on desktops that expect apps to draw their own (GNOME).
 
 ```bash
 # Play the demos
@@ -65,7 +74,7 @@ zig build test
 Pick a renderer or optimization mode:
 
 ```bash
-zig build brickles -Drenderer=metal        # the only working backend today
+zig build brickles -Drenderer=metal        # the default on macOS; vulkan on Linux
 zig build brickles -Doptimize=ReleaseFast  # release build, no debug overhead
 ```
 

@@ -159,7 +159,7 @@ pub const FontManager = struct {
 // The ONE post-load mutation. Free fn so both the manager (managed fonts) and
 // app-owned bare fonts (UI) share one lazy-create path. Caller owns `font`.
 pub fn atlasTexture(renderer: *Renderer, font: *Font) !*Texture {
-    if (font.atlas.texture) |t| return @ptrCast(t);
+    if (font.atlas.texture) |t| return @ptrCast(@alignCast(t));
     const tex = try renderer.createTexture(font.atlas.w, font.atlas.h, .r8);
     renderer.uploadTextureData(tex, font.atlas.w, font.atlas.h, font.atlas.pixels.ptr, font.atlas.w);
     font.atlas.texture = tex;

@@ -13,11 +13,14 @@ const Proxy = wl.Proxy;
 const handlers = wl.handlers;
 const c = wl.c;
 
+const dmabuf_feedback_version = 4;
+
 var persistent: Allocator = undefined;
 var ws: *WaylandState = undefined;
 var active_window: ?*Window = null;
 
-const WindowHandle = struct {
+/// Read by the renderer. Must match `WaylandHandles` in vulkan/support/Surface.zig.
+const WindowHandle = extern struct {
     display: *anyopaque,
     surface: *anyopaque,
     drm_device: u64,
@@ -30,7 +33,10 @@ pub const Window = struct {
     pub fn deinit(self: *Window) void {
         self.state.events.deinit();
 
-        c.zwp_linux_dmabuf_feedback_v1_destroy(@ptrCast(@alignCast(self.state.dmabuf_feedback.ptr)));
+        ws.active_window = null;
+        active_window = null;
+        if (self.state.dmabuf_feedback) |feedback|
+            c.zwp_linux_dmabuf_feedback_v1_destroy(@ptrCast(@alignCast(feedback.ptr)));
         c.xdg_toplevel_destroy(@ptrCast(@alignCast(self.state.xdg_toplevel.proxy.ptr)));
         c.xdg_surface_destroy(@ptrCast(@alignCast(self.state.xdg_surface.proxy.ptr)));
         c.wl_surface_destroy(@ptrCast(@alignCast(self.state.surface.proxy.ptr)));
@@ -49,22 +55,23 @@ pub fn init(p_gpa: Allocator, io: std.Io, env: *std.process.Environ.Map) !void {
     _ = env;
     persistent = p_gpa;
     ws = try p_gpa.create(WaylandState);
-    ws.dmafeedback = .{}; // alloc.create doesn't zero-init
-    ws.active_events = null;
-    ws.mouse_x = 0;
-    ws.mouse_y = 0;
+    errdefer p_gpa.destroy(ws);
 
-    ws.display = c.wl_display_connect(null) orelse return error.WaylandConnectFailed;
+    const display = c.wl_display_connect(null) orelse return error.WaylandConnectFailed;
     log.info(.platform, "Wayland display connected", .{});
+    ws.* = .{
+        .display = display,
+        .registry = c.wl_display_get_registry(display) orelse return error.WaylandRegistryFailed,
+    };
 
-    ws.registry = c.wl_display_get_registry(ws.display) orelse return error.WaylandRegistryFailed;
-
-    var reg_proxy = Proxy(wl.WlRegistry){
+    // Lives in `ws` because the listener keeps a pointer to it: the compositor
+    // can announce globals (a new monitor) at any time.
+    ws.registry_proxy = .{
         .ptr = @ptrCast(ws.registry),
         .handler = handlers.onRegistryEvent,
         .ctx = ws,
     };
-    reg_proxy.listen();
+    ws.registry_proxy.listen();
     _ = c.wl_display_roundtrip(ws.display); // fills BoundObject.name/version for known globals
 
     const compositor_raw = c.wl_registry_bind(
@@ -85,67 +92,58 @@ pub fn init(p_gpa: Allocator, io: std.Io, env: *std.process.Environ.Map) !void {
     ws.xdg_wm_base.proxy = .{ .ptr = xdg_raw, .handler = handlers.onXdgWmBaseEvent, .ctx = ws };
     ws.xdg_wm_base.proxy.listen();
 
-    const seat_raw = c.wl_registry_bind(
-        ws.registry,
-        ws.seat.name,
-        &c.wl_seat_interface,
-        @min(ws.seat.version, 5),
-    ) orelse return error.WaylandBindSeatFailed;
-    ws.seat.proxy = .{ .ptr = seat_raw, .handler = handlers.onSeatEvent, .ctx = ws };
-    ws.seat.proxy.listen();
-
-    const output_raw = c.wl_registry_bind(
-        ws.registry,
-        ws.output.name,
-        &c.wl_output_interface,
-        @min(ws.output.version, 2),
-    ) orelse return error.WaylandBindOutputFailed;
-    ws.output.proxy = .{ .ptr = output_raw, .handler = handlers.onOutputEvent, .ctx = ws };
-    ws.output.proxy.listen();
-
-    const dmabuf_raw = c.wl_registry_bind(
-        ws.registry,
-        ws.dmabuf.name,
-        &c.zwp_linux_dmabuf_v1_interface,
-        @min(ws.dmabuf.version, 4),
-    ) orelse return error.WaylandBindDmabufFailed;
-    ws.dmabuf.proxy = .{ .ptr = dmabuf_raw, .handler = handlers.onZwpLinuxDmabuf, .ctx = ws };
-    ws.dmabuf.proxy.listen();
-
-    _ = c.wl_display_roundtrip(ws.display); // fires seat capabilities + output mode/scale
-
-    if (ws.has_keyboard) {
-        const seat: *c.wl_seat = @ptrCast(@alignCast(ws.seat.proxy.ptr));
-        const keyboard_raw = c.wl_seat_get_keyboard(seat) orelse return error.WaylandGetKeyboardFailed;
-        ws.keyboard.proxy = .{ .ptr = @ptrCast(keyboard_raw), .handler = handlers.onKeyboardEvent, .ctx = ws };
-        ws.keyboard.proxy.listen();
+    if (ws.seat.name != 0) {
+        const seat_raw = c.wl_registry_bind(
+            ws.registry,
+            ws.seat.name,
+            &c.wl_seat_interface,
+            @min(ws.seat.version, 5),
+        ) orelse return error.WaylandBindSeatFailed;
+        ws.seat.proxy = .{ .ptr = seat_raw, .handler = handlers.onSeatEvent, .ctx = ws };
+        ws.seat.proxy.listen();
     }
-    if (ws.has_pointer) {
-        const seat: *c.wl_seat = @ptrCast(@alignCast(ws.seat.proxy.ptr));
-        const pointer_raw = c.wl_seat_get_pointer(seat) orelse return error.WaylandGetPointerFailed;
-        ws.pointer.proxy = .{ .ptr = @ptrCast(pointer_raw), .handler = handlers.onPointerEvent, .ctx = ws };
-        ws.pointer.proxy.listen();
+
+    if (ws.output.name != 0) {
+        const output_raw = c.wl_registry_bind(
+            ws.registry,
+            ws.output.name,
+            &c.wl_output_interface,
+            @min(ws.output.version, 2),
+        ) orelse return error.WaylandBindOutputFailed;
+        ws.output.proxy = .{ .ptr = output_raw, .handler = handlers.onOutputEvent, .ctx = ws };
+        ws.output.proxy.listen();
     }
+
+    // Only used to pick the GPU the compositor is on. Surface feedback is new in v4.
+    if (hasDmabufFeedback()) {
+        const dmabuf_raw = c.wl_registry_bind(
+            ws.registry,
+            ws.dmabuf.name,
+            &c.zwp_linux_dmabuf_v1_interface,
+            dmabuf_feedback_version,
+        ) orelse return error.WaylandBindDmabufFailed;
+        ws.dmabuf.proxy = .{ .ptr = dmabuf_raw, .handler = handlers.onZwpLinuxDmabuf, .ctx = ws };
+        ws.dmabuf.proxy.listen();
+    }
+
+    _ = c.wl_display_roundtrip(ws.display); // fires output mode/scale + seat capabilities (which binds the devices)
 
     log.info(.platform, "Wayland init complete", .{});
 }
 
 pub fn deinit() void {
-    if (ws.dmafeedback.format_table.len > 0) {
-        const raw: [*]align(std.heap.pageSize()) u8 = @ptrCast(
-            @alignCast(@constCast(ws.dmafeedback.format_table.ptr)),
-        );
-        std.posix.munmap(raw[0..ws.dmafeedback.format_table_mapped_size]);
-    }
     if (ws.has_keyboard) {
         c.wl_keyboard_release(@ptrCast(@alignCast(ws.keyboard.proxy.ptr)));
     }
     if (ws.has_pointer) {
         c.wl_pointer_release(@ptrCast(@alignCast(ws.pointer.proxy.ptr)));
     }
-    c.zwp_linux_dmabuf_v1_destroy(@ptrCast(@alignCast(ws.dmabuf.proxy.ptr)));
-    c.wl_proxy_destroy(@ptrCast(@alignCast(ws.output.proxy.ptr)));
-    c.wl_proxy_destroy(@ptrCast(@alignCast(ws.seat.proxy.ptr)));
+    if (hasDmabufFeedback())
+        c.zwp_linux_dmabuf_v1_destroy(@ptrCast(@alignCast(ws.dmabuf.proxy.ptr)));
+    if (ws.output.name != 0)
+        c.wl_proxy_destroy(@ptrCast(@alignCast(ws.output.proxy.ptr)));
+    if (ws.seat.name != 0)
+        c.wl_proxy_destroy(@ptrCast(@alignCast(ws.seat.proxy.ptr)));
     c.xdg_wm_base_destroy(@ptrCast(@alignCast(ws.xdg_wm_base.proxy.ptr)));
     c.wl_proxy_destroy(@ptrCast(@alignCast(ws.compositor.proxy.ptr)));
     c.wl_registry_destroy(ws.registry);
@@ -156,57 +154,67 @@ pub fn deinit() void {
     log.info(.platform, "Wayland deinit complete", .{});
 }
 
+fn hasDmabufFeedback() bool {
+    return ws.dmabuf.name != 0 and ws.dmabuf.version >= dmabuf_feedback_version;
+}
+
 pub fn createWindow(config: WindowConfig) !*Window {
     const win = try persistent.create(Window);
-    win.state.width = config.width;
-    win.state.height = config.height;
-    win.state.configure_serial = 0;
-    win.state.configured = false;
-    win.state.should_close = false;
-    win.state.configured_width = 0;
-    win.state.configured_height = 0;
-    win.state.surface = .{};
-    win.state.xdg_surface = .{};
-    win.state.xdg_toplevel = .{};
-    win.state.events = try @TypeOf(win.state.events).init(persistent);
+    errdefer persistent.destroy(win);
+    const scale: u32 = @intCast(@max(ws.output_info.scale, 1));
+    win.state = .{
+        .width = config.width,
+        .height = config.height,
+        .surface_width = config.width,
+        .surface_height = config.height,
+        .scale = scale,
+        .events = try .init(persistent),
+    };
+    errdefer win.state.events.deinit();
 
     const compositor: *c.wl_compositor = @ptrCast(@alignCast(ws.compositor.proxy.ptr));
     const surface = c.wl_compositor_create_surface(compositor) orelse return error.SurfaceCreateFailed;
-    win.state.surface.proxy = .{ .ptr = @ptrCast(surface), .handler = handlers.onSurfaceEvent, .ctx = win };
+    win.state.surface.proxy = .{ .ptr = @ptrCast(surface), .handler = handlers.onSurfaceEvent, .ctx = &win.state };
     win.state.surface.proxy.listen();
+    // Without this the compositor would show our scale-times-larger buffer at
+    // scale times the size.
+    c.wl_surface_set_buffer_scale(surface, @intCast(scale));
 
-    const dmabuf_ptr: *c.zwp_linux_dmabuf_v1 = @ptrCast(@alignCast(ws.dmabuf.proxy.ptr));
-    const feedback_raw = c.zwp_linux_dmabuf_v1_get_surface_feedback(dmabuf_ptr, surface) orelse return error.DmabufFeedbackFailed;
-    win.state.dmabuf_feedback = .{
-        .ptr = @ptrCast(feedback_raw),
-        .handler = handlers.onZwpLInuxDmabufFeedback,
-        .ctx = ws,
-    };
-    win.state.dmabuf_feedback.listen();
-    _ = c.wl_display_roundtrip(ws.display); // receive dmabuf feedback → populates ws.dmafeedback.target_device
+    if (hasDmabufFeedback()) {
+        const dmabuf_ptr: *c.zwp_linux_dmabuf_v1 = @ptrCast(@alignCast(ws.dmabuf.proxy.ptr));
+        const feedback_raw = c.zwp_linux_dmabuf_v1_get_surface_feedback(dmabuf_ptr, surface) orelse return error.DmabufFeedbackFailed;
+        win.state.dmabuf_feedback = .{
+            .ptr = @ptrCast(feedback_raw),
+            .handler = handlers.onZwpLInuxDmabufFeedback,
+            .ctx = ws,
+        };
+        win.state.dmabuf_feedback.?.listen();
+        _ = c.wl_display_roundtrip(ws.display); // receive dmabuf feedback → populates ws.dmafeedback.target_device
+    }
 
     const xdg_base: *c.xdg_wm_base = @ptrCast(@alignCast(ws.xdg_wm_base.proxy.ptr));
     const xdg_surf = c.xdg_wm_base_get_xdg_surface(xdg_base, surface) orelse return error.XdgSurfaceCreateFailed;
-    win.state.xdg_surface.proxy = .{ .ptr = @ptrCast(xdg_surf), .handler = handlers.onXdgSurfaceEvent, .ctx = win };
+    win.state.xdg_surface.proxy = .{ .ptr = @ptrCast(xdg_surf), .handler = handlers.onXdgSurfaceEvent, .ctx = &win.state };
     win.state.xdg_surface.proxy.listen();
 
     const toplevel = c.xdg_surface_get_toplevel(xdg_surf) orelse return error.ToplevelCreateFailed;
-    win.state.xdg_toplevel.proxy = .{ .ptr = @ptrCast(toplevel), .handler = handlers.onXdgToplevelEvent, .ctx = win };
+    win.state.xdg_toplevel.proxy = .{ .ptr = @ptrCast(toplevel), .handler = handlers.onXdgToplevelEvent, .ctx = &win.state };
     win.state.xdg_toplevel.proxy.listen();
 
     const title_z = try persistent.dupeSentinel(u8, config.title, 0);
     defer persistent.free(title_z);
     c.xdg_toplevel_set_title(toplevel, title_z.ptr);
 
-    if (true) {
-        c.xdg_toplevel_set_fullscreen(toplevel, null);
+    if (config.fullscreen) c.xdg_toplevel_set_fullscreen(toplevel, null);
+    if (!config.resizable) {
+        c.xdg_toplevel_set_min_size(toplevel, @intCast(config.width), @intCast(config.height));
+        c.xdg_toplevel_set_max_size(toplevel, @intCast(config.width), @intCast(config.height));
     }
 
+    // The first commit carries no buffer: it asks for a size. The answer arrives
+    // as configure, and a size other than ours is queued as a WindowResize.
     c.wl_surface_commit(surface);
-    _ = c.wl_display_roundtrip(ws.display); // compositor sends configure, handler stores serial
-
-    if (win.state.configured_width > 0) win.state.width = win.state.configured_width;
-    if (win.state.configured_height > 0) win.state.height = win.state.configured_height;
+    _ = c.wl_display_roundtrip(ws.display);
 
     win.handle = .{
         .display = @ptrCast(ws.display),
@@ -215,22 +223,43 @@ pub fn createWindow(config: WindowConfig) !*Window {
     };
 
     active_window = win;
-    ws.active_events = &win.state.events;
+    ws.active_window = &win.state;
 
     return win;
 }
 
 pub fn pollNextEvent() ?Event {
-    _ = c.wl_display_flush(ws.display);
-    const fd = c.wl_display_get_fd(ws.display);
-    var pfd = std.posix.pollfd{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 };
-    _ = std.posix.poll((&pfd)[0..1], 0) catch {};
-    if (pfd.revents & std.posix.POLL.IN != 0) {
-        _ = c.wl_display_dispatch(ws.display);
-    } else {
+    const win = active_window orelse return null;
+    if (win.state.events.popFront()) |event| return event;
+    pumpDisplay();
+    return win.state.events.popFront();
+}
+
+/// Read and dispatch whatever has arrived, without ever blocking. The Vulkan
+/// driver reads the same socket on its own queue, so data being ready doesn't
+/// mean any of it is ours: wl_display_dispatch could wait forever here.
+fn pumpDisplay() void {
+    while (c.wl_display_prepare_read(ws.display) != 0)
         _ = c.wl_display_dispatch_pending(ws.display);
+    _ = c.wl_display_flush(ws.display);
+
+    var pfd = [_]std.posix.pollfd{.{
+        .fd = c.wl_display_get_fd(ws.display),
+        .events = std.posix.POLL.IN,
+        .revents = 0,
+    }};
+    const ready = std.posix.poll(&pfd, 0) catch 0;
+    if (ready > 0) {
+        _ = c.wl_display_read_events(ws.display);
+    } else {
+        c.wl_display_cancel_read(ws.display);
     }
-    return (active_window orelse return null).state.events.popFront();
+    _ = c.wl_display_dispatch_pending(ws.display);
+
+    // The connection is gone, and with it the window.
+    if (c.wl_display_get_error(ws.display) != 0) {
+        if (active_window) |win| win.state.should_close = true;
+    }
 }
 
 pub fn waitEvent() Event {
@@ -257,9 +286,7 @@ pub fn getWindowSize(window: *Window) plat.WindowSize {
 }
 
 pub fn getWindowScaleFactor(window: *Window) f32 {
-    _ = window;
-    const scale = ws.output_info.scale;
-    return if (scale > 0) @floatFromInt(scale) else 1.0;
+    return @floatFromInt(window.state.scale);
 }
 
 pub fn getDisplays(allocator: std.mem.Allocator) ![]DisplayInfo {

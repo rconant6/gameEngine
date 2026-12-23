@@ -5,6 +5,7 @@ const log = @import("debug").log;
 const Surface = @import("Surface.zig");
 const PhysicalDevice = @import("PhysicalDevice.zig");
 const Device = @import("Device.zig");
+const Image = @import("Image.zig");
 
 const Self = @This();
 
@@ -15,12 +16,12 @@ views: []vk.VkImageView,
 format: vk.VkFormat = 0,
 extent: vk.VkExtent2D,
 
-pub fn init(alloc: Allocator, dev: Device, gpu: PhysicalDevice, surface: Surface, width: u32, height: u32) !Self {
+pub fn init(alloc: Allocator, dev: Device, gpu: PhysicalDevice, surface: Surface, width: u32, height: u32, vsync: bool) !Self {
     const capes = try queryCaps(gpu, surface);
 
     const extent = chooseExtent(&capes, width, height);
     const fmt = try chooseFormat(alloc, gpu, surface);
-    const mode = try choosePresentMode(alloc, gpu, surface);
+    const mode = try choosePresentMode(alloc, gpu, surface, vsync);
 
     var handle: vk.VkSwapchainKHR = null;
     var create_info: vk.VkSwapchainCreateInfoKHR = .{};
@@ -100,36 +101,8 @@ fn createImageViews(
     format: vk.VkFormat,
 ) ![]vk.VkImageView {
     const views = try gpa.alloc(vk.VkImageView, images.len);
-
-    for (images, 0..) |image, i| {
-        var create_info: vk.VkImageViewCreateInfo = .{};
-        create_info.sType = vk.VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        create_info.image = image;
-        create_info.format = format;
-        create_info.viewType = vk.VK_IMAGE_VIEW_TYPE_2D;
-        create_info.components = .{
-            .r = vk.VK_COMPONENT_SWIZZLE_IDENTITY,
-            .g = vk.VK_COMPONENT_SWIZZLE_IDENTITY,
-            .b = vk.VK_COMPONENT_SWIZZLE_IDENTITY,
-            .a = vk.VK_COMPONENT_SWIZZLE_IDENTITY,
-        };
-        create_info.subresourceRange = .{
-            .aspectMask = vk.VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        };
-
-        if (vk.vkCreateImageView(
-            dev.handle,
-            &create_info,
-            null,
-            &views[i],
-        ) != vk.VK_SUCCESS)
-            return error.UnableToCreateImageViews;
-    }
-
+    errdefer gpa.free(views);
+    for (images, views) |image, *view| view.* = try Image.createView(dev, image, format);
     return views;
 }
 
@@ -152,7 +125,7 @@ fn chooseExtent(
     width: u32,
     height: u32,
 ) vk.VkExtent2D {
-    // TODO: we know we're on wayland, its always going to be 0xFFFFFFFF so we have to tell the width/height
+    // Wayland always reports 0xFFFFFFFF as the current extent: the client decides.
     return .{
         .width = std.math.clamp(
             width,
@@ -197,6 +170,11 @@ fn chooseFormat(
             return fmt;
     }
 
+    // Shaders output linear color, so any other format would look too dark.
+    for (formats) |fmt| {
+        if (fmt.format == vk.VK_FORMAT_R8G8B8A8_SRGB) return fmt;
+    }
+    log.warn(.renderer, "No sRGB surface format; colors will be too dark", .{});
     return formats[0];
 }
 
@@ -204,7 +182,11 @@ fn choosePresentMode(
     gpa: Allocator,
     gpu: PhysicalDevice,
     surface: Surface,
+    vsync: bool,
 ) !vk.VkPresentModeKHR {
+    // FIFO is the vsync mode, and the only one every device must support.
+    if (vsync) return vk.VK_PRESENT_MODE_FIFO_KHR;
+
     var count: u32 = 0;
     if (vk.vkGetPhysicalDeviceSurfacePresentModesKHR(
         gpu.handle,

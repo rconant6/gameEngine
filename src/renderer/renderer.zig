@@ -96,7 +96,6 @@ pub const Renderer = struct {
     }
 
     pub fn resize(self: *Renderer, width: u32, height: u32) !void {
-        log.warn(.renderer, "TODO: actually support resizing", .{});
         self.width = width;
         self.height = height;
         try self.backend.resize(width, height);

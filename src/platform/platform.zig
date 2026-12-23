@@ -101,6 +101,7 @@ pub const Event = union(enum) {
     WindowFocusGained,
     WindowFocusLost,
 
+    // Physical pixels: what the renderer draws into, not the app's logical size.
     WindowResize: struct {
         width: u32,
         height: u32,
