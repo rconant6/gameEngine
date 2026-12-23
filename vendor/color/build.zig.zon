@@ -1,0 +1,11 @@
+.{
+    .name = .color,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+    .fingerprint = 0x665648e9afd2c104,
+}

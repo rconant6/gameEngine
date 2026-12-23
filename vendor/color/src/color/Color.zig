@@ -1,4 +1,5 @@
 const std = @import("std");
+
 const math = @import("math.zig");
 const Rgba = math.Rgba;
 const Hsva = math.Hsva;
@@ -14,6 +15,24 @@ pub const MixSpace = enum {
     oklab, // evenest (use this)
     hsv, // shortest arc_hue
 };
+
+/// OKLab: l is perceptual lightness 0–1; a (green–red) and b (blue–yellow) are roughly ±0.4.
+pub const Oklab = struct {
+    l: f32,
+    a: f32,
+    b: f32,
+
+    pub fn deltaE(self: Oklab, other: Oklab) f32 {
+        const dl = self.l - other.l;
+        const da = self.a - other.a;
+        const db = self.b - other.b;
+
+        return std.math.sqrt((dl * dl) + (da * da) + (db * db));
+    }
+};
+
+/// The same space in polar form: c is chroma (≥ 0), h is the hue angle 0–360°.
+pub const Oklch = struct { l: f32, c: f32, h: f32 };
 
 /// lin is the 'working form' - every op computes in linear space then rebuilds
 /// the rgb / hsv for display round trip.
@@ -59,6 +78,50 @@ pub const Color = struct {
         };
     }
 
+    // MARK: Oklab
+    pub fn oklab(self: Color) Oklab {
+        const rgb = self.lin[0..3].*;
+        const res = linearToOklab(rgb);
+
+        return .{ .l = res[0], .a = res[1], .b = res[2] };
+    }
+    pub fn oklch(self: Color) Oklch {
+        const lab = oklab(self);
+        const c = std.math.hypot(lab.a, lab.b);
+        const h = std.math.radiansToDegrees(std.math.atan2(lab.b, lab.a));
+
+        return .{
+            .l = lab.l,
+            .c = c,
+            .h = @mod(h + 360, 360),
+        };
+    }
+    pub fn lightnessFor(lch: Oklch, bg: Color, ratio: f32) ?f32 {
+        if (quantized(lch).contrastRatio(bg) >= ratio) return lch.l;
+
+        var pass: f32 = if (bg.oklch().l > 0.5) 0 else 1;
+        if (quantized(.{ .l = pass, .c = lch.c, .h = lch.h }).contrastRatio(bg) < ratio) return null;
+
+        var fail = lch.l;
+        while (@abs(pass - fail) > 0.0001) {
+            const mid = (pass + fail) / 2;
+            const c = quantized(.{ .l = mid, .c = lch.c, .h = lch.h });
+            if (c.contrastRatio(bg) >= ratio) pass = mid else fail = mid;
+        }
+        return pass;
+    }
+    fn quantized(lch: Oklch) Color {
+        const c = initOklch(lch);
+        return fromRgba(c.rgba);
+    }
+
+    pub fn deltaE(self: Color, other: Color) f32 {
+        const s = oklab(self);
+        const o = oklab(other);
+
+        return Oklab.deltaE(s, o);
+    }
+
     pub fn toSrgbPacked(self: Color) u32 {
         return self.rgba.pack();
     }
@@ -87,6 +150,36 @@ pub const Color = struct {
     pub fn initHsva(h: f32, s: f32, v: f32, a: f32) Color {
         return fromHsva(.{ .h = h, .s = s, .v = v, .a = a });
     }
+    pub fn initOklch(lch: Oklch) Color {
+        const l = std.math.clamp(lch.l, 0.0, 1.0);
+        const h = std.math.degreesToRadians(lch.h);
+
+        const a = lch.c * @cos(h);
+        const b = lch.c * @sin(h);
+        const lin = oklabToLinear(.{ l, a, b });
+
+        if (inGamut(lin)) {
+            return fromLin(lin ++ .{1.0});
+        } else {
+            var lo: f32 = 0;
+            var hi: f32 = lch.c;
+            while (hi - lo > 0.0001) {
+                const mid = (lo + hi) / 2;
+                const try_lin = oklabToLinear(.{ l, mid * @cos(h), mid * @sin(h) });
+                if (inGamut(try_lin)) lo = mid else hi = mid;
+            }
+            // build from lo: a = lo·cos h, b = lo·sin h, oklabToLinear, fromLin with alpha 1
+            return fromLin(oklabToLinear(.{ l, lo * @cos(h), lo * @sin(h) }) ++ .{1.0});
+        }
+    }
+    fn inGamut(lin: [3]f32) bool {
+        return singleGamut(lin[0]) and
+            singleGamut(lin[1]) and
+            singleGamut(lin[2]);
+    }
+    inline fn singleGamut(ch: f32) bool {
+        return ch > -0.000001 and ch < 1.000001;
+    }
     pub fn initFromHex(comptime str: []const u8) Color {
         const len = str.len;
         if ((len != 7 and len != 9) or str[0] != '#')
@@ -99,6 +192,8 @@ pub const Color = struct {
             if (len == 9) parseHexPair(str[7], str[8]) else 255,
         );
     }
+    /// 0xRRGGBB or 0xRRGGBBAA. A u32 has lost the digit count, so #00GGBBAA reads as #GGBBAA:
+    /// text input should go through Hex.parse, which knows how many digits it saw.
     pub fn initFromU32Hex(hex: u32) Color {
         if (hex > 0xFFFFFF) {
             // 8-digit: 0xRRGGBBAA
@@ -292,6 +387,54 @@ pub const Color = struct {
         const l2 = @min(self.luminance(), other.luminance());
         return (l1 + 0.05) / (l2 + 0.05);
     }
+    // APCA-W3 0.0.98G-4g constants, named as in the published reference code:
+    // a later APCA version is a change here.
+    const apca_weights = [_]f64{ 0.2126729, 0.7151522, 0.0721750 };
+    const apca_blk_threshold: f64 = 0.022;
+    const apca_blk_clamp: f64 = 1.414;
+    const apca_delta_y_min: f64 = 0.0005;
+    const apca_norm_bg: f64 = 0.56; // dark text on light
+    const apca_norm_txt: f64 = 0.57;
+    const apca_rev_bg: f64 = 0.65; // light text on dark
+    const apca_rev_txt: f64 = 0.62;
+    const apca_scale: f64 = 1.14; // both polarities
+    const apca_lo_clip: f64 = 0.1;
+    const apca_lo_offset: f64 = 0.027;
+
+    /// APCA-W3 0.0.98G-4g lightness contrast (Lc) of self as text on bg, about −108…106.
+    /// Positive: dark text on a light background. Negative: light on dark.
+    pub fn apca(self: Color, bg: Color) f32 {
+        const y_txt = apcaY(self);
+        const y_bg = apcaY(bg);
+        if (@abs(y_bg - y_txt) < apca_delta_y_min) return 0;
+
+        const pow = std.math.pow;
+        const sapc: f64 = if (y_bg > y_txt)
+            (pow(f64, y_bg, apca_norm_bg) - pow(f64, y_txt, apca_norm_txt)) * apca_scale
+        else
+            (pow(f64, y_bg, apca_rev_bg) - pow(f64, y_txt, apca_rev_txt)) * apca_scale;
+
+        if (@abs(sapc) < apca_lo_clip) return 0;
+
+        const lc = if (sapc > 0)
+            sapc - apca_lo_offset
+        else
+            sapc + apca_lo_offset;
+
+        return @floatCast(lc * 100);
+    }
+
+    /// Estimated screen luminance: a plain 2.4 power curve (not sRGB's piecewise one),
+    /// with the soft clamp that keeps near-blacks apart.
+    fn apcaY(c: Color) f64 {
+        const r = std.math.pow(f64, @as(f64, @floatFromInt(c.rgba.r)) / 255.0, 2.4);
+        const g = std.math.pow(f64, @as(f64, @floatFromInt(c.rgba.g)) / 255.0, 2.4);
+        const b = std.math.pow(f64, @as(f64, @floatFromInt(c.rgba.b)) / 255.0, 2.4);
+        const y = apca_weights[0] * r + apca_weights[1] * g + apca_weights[2] * b;
+
+        if (y >= apca_blk_threshold) return y;
+        return y + std.math.pow(f64, apca_blk_threshold - y, apca_blk_clamp);
+    }
     // Perceptual-ish distance (weighted HSV). Absorbed from math.distance, bug-fixed.
     pub fn distance(self: Color, other: Color) f32 {
         const diff = @abs(self.hsva.h - other.hsva.h);
@@ -357,8 +500,7 @@ pub const Color = struct {
     }
     // TODO: format function
 
-    // ---- Private impl ----------------------------------------------------
-
+    // MARK: private helpers
     // sRGB-encoded [0,1] -> linear-light [0,1]. IEC 61966-2-1 exact piecewise.
     fn srgbToLinear(c: f32) f32 {
         return if (c <= 0.04045) c / 12.92 else std.math.pow(f32, (c + 0.055) / 1.055, 2.4);

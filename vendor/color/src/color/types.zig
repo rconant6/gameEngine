@@ -1,5 +1,6 @@
 const Color = @import("Color.zig").Color;
 
+/// HSV classification, kept for the engine. New code names colors with naming.label.
 pub const Hue = enum { // h from hsv
     red,
     orange,
@@ -30,10 +31,11 @@ pub const Hue = enum { // h from hsv
         const normalized_h = @mod(h + 15.0, 360.0);
         const index = @as(u8, @intFromFloat(normalized_h / 30.0));
 
-        return @fromBackingInt(@intCast(@min(index, 11)));
+        return @enumFromInt(@min(index, 11));
     }
 };
 
+/// HSV classification, kept for the engine. New code names colors with naming.label.
 pub const Tone = enum { // v from hsv
     deep,
     dark,
@@ -57,6 +59,7 @@ pub const Tone = enum { // v from hsv
     }
 };
 
+/// HSV classification, kept for the engine. New code names colors with naming.label.
 pub const Saturation = enum { // s from hsv
     gray,
     muted,
@@ -76,6 +79,7 @@ pub const Saturation = enum { // s from hsv
     }
 };
 
+/// HSV classification, kept for the engine. New code names colors with naming.label.
 pub const Temperature = enum { // what??? there is only 3
     cool,
     neutral,

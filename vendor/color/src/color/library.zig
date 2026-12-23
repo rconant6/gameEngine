@@ -117,8 +117,8 @@ pub const ColorLibrary = struct {
     const count = blk: {
         @setEvalBranchQuota(3000);
         var c = 0;
-        for (@typeInfo(Colors).@"struct".decl_names) |decl| {
-            if (@TypeOf(@field(Colors, decl)) == Color) c += 1;
+        for (@typeInfo(Colors).@"struct".decl_names) |decl_name| {
+            if (@TypeOf(@field(Colors, decl_name)) == Color) c += 1;
         }
         break :blk c;
     };
@@ -126,10 +126,10 @@ pub const ColorLibrary = struct {
         @setEvalBranchQuota(30000);
         var data: [count]TaggedColor = undefined;
         var i = 0;
-        for (@typeInfo(Colors).@"struct".decl_names) |decl| {
-            const val = @field(Colors, decl);
+        for (@typeInfo(Colors).@"struct".decl_names) |decl_name| {
+            const val = @field(Colors, decl_name);
             if (@TypeOf(val) == Color) {
-                data[i] = TaggedColor.from(val, decl);
+                data[i] = TaggedColor.from(val, decl_name);
                 i += 1;
             }
         }

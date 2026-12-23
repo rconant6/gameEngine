@@ -37,8 +37,10 @@ pub fn addAllTests(
         } },
         .{ .name = "color-tests", .path = "tests/renderer/test_color.zig", .imports = &.{
             .{ "math", mod(modules, .math) },
-        }, .anon_imports = &.{
-            .{ "color", "src/visual/color.zig" },
+            .{ "color", mod(modules, .color) },
+        } },
+        .{ .name = "vendored-color-tests", .path = "vendor/color/src/color_test.zig", .imports = &.{
+            .{ "color", mod(modules, .color) },
         } },
     };
 

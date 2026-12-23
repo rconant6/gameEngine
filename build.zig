@@ -33,6 +33,7 @@ pub const M = enum(u8) {
     shapes,
     memory,
     visual,
+    color,
 };
 
 /// Module definition: source file path + dependencies (by enum).
@@ -211,16 +212,18 @@ const module_defs = [_]ModuleDef{
     },
     // Memory (leaf: std only — the allocator-lifetime taxonomy)
     .{ .name = "memory", .path = "src/memory/memory.zig", .deps = &.{} },
-    // Visual (leaf vocabulary: math ONLY — exempt from debug auto-injection
+    // Visual (leaf vocabulary: math and color ONLY — exempt from debug auto-injection
     // below, since `debug` imports `renderer` and would re-form the cycle)
     .{
         .name = "visual",
         .path = "src/visual/visual.zig",
         .deps = &.{
             .{ "math", .math },     .{ "triangulation", .triangulation },
-            .{ "shapes", .shapes },
+            .{ "shapes", .shapes }, .{ "color", .color },
         },
     },
+    // Color (leaf: std only — vendored, see vendor/color/VENDORED.md)
+    .{ .name = "color", .path = "vendor/color/src/color.zig", .deps = &.{} },
 };
 
 /// Vocabulary modules that never get `debug` injected. `debug` imports `renderer`,
@@ -228,7 +231,7 @@ const module_defs = [_]ModuleDef{
 /// anything importing only `visual` would link the whole platform layer.
 fn isLeaf(id: M) bool {
     return switch (id) {
-        .math, .triangulation, .shapes, .memory, .visual => true,
+        .math, .triangulation, .shapes, .memory, .visual, .color => true,
         else => false,
     };
 }

@@ -1,7 +1,7 @@
 const math = @import("math");
 const V2 = math.V2;
 const WorldPoint = math.WorldPoint;
-const col = @import("color.zig");
+const col = @import("color");
 const Color = col.Color;
 const ShapeData = @import("shape_data.zig").ShapeData;
 

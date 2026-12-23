@@ -1,6 +1,6 @@
 //! visual — the vocabulary of a drawable thing. Description, never execution.
 //!
-//! Dep: math ONLY. Enforced by the build: `visual` is exempt from the debug
+//! Deps: math and color (vendored, std only) ONLY. Enforced by the build: `visual` is exempt from the debug
 //! auto-injection in build.zig, because `debug` imports `renderer` and pulling
 //! it in here would re-form the ecs -> renderer -> registry cycle this lib exists
 //! to break.
@@ -11,7 +11,7 @@
 const math = @import("math");
 
 // MARK: Color
-const col = @import("color.zig");
+const col = @import("color");
 pub const Color = col.Color;
 pub const Colors = col.Colors;
 pub const ColorLibrary = col.ColorLibrary;
@@ -22,8 +22,8 @@ pub const Tone = col.Tone;
 pub const Family = col.Family;
 pub const TaggedColor = col.TaggedColor;
 pub const Generator = col.generators;
-// Color's wire representations — packed RGBA8 and HSVA. They live in
-// visual/color/ (a color format is not geometry) and surface here so consumers
+// Color's wire representations — packed RGBA8 and HSVA. They live in the color
+// library (a color format is not geometry) and surface here so consumers
 // like the zxl pixel format can speak them without importing all of color.
 pub const Rgba = col.math.Rgba;
 pub const Hsva = col.math.Hsva;
