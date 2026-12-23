@@ -57,7 +57,10 @@ const module_defs = [_]ModuleDef{
         },
     },
     // Scene-format
-    .{ .name = "scene-format", .path = "src/scene-format/lib.zig", .deps = &.{} },
+    // The engine still loads the old bracketed grammar. The new one lives in
+    // src/scene-format and only the LSP uses it. To cut over: point this path at
+    // it and delete src/scene-format-v1.
+    .{ .name = "scene-format", .path = "src/scene-format-v1/lib.zig", .deps = &.{} },
     // Rendering
     .{
         .name = "renderer",
@@ -440,15 +443,18 @@ pub fn build(b: *std.Build) void {
     // ========================================
     // Scene LSP (language server for .scene files)
     // ========================================
-    // Pure stdio tool — depends ONLY on scene-format (no engine/renderer/platform).
-    // The lsp sources @import("scene_fmt"); the engine registers scene-format under
-    // the name "scene-format", so we map that module to the "scene_fmt" import name.
+    // Pure stdio tool — depends ONLY on the new scene-format (no engine/renderer/
+    // platform), which the lsp sources @import as "scene_fmt".
     const scene_lsp_module = b.addModule("scene_lsp", .{
         .root_source_file = b.path("src/lsp/main.zig"),
         .target = target,
         .optimize = optimize,
     });
-    scene_lsp_module.addImport("scene_fmt", m.get(&modules, .scene_format));
+    scene_lsp_module.addImport("scene_fmt", b.createModule(.{
+        .root_source_file = b.path("src/scene-format/lib.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
 
     const scene_lsp_exe = b.addExecutable(.{
         .name = "scene-lsp",

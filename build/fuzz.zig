@@ -32,7 +32,7 @@ pub fn addFuzzSteps(
 
     // scene-format: needs debug injected (parser.zig uses log.err)
     const scene_format_mod = b.createModule(.{
-        .root_source_file = b.path("src/scene-format/lib.zig"),
+        .root_source_file = b.path("src/scene-format-v1/lib.zig"),
         .target = target,
         .optimize = optimize,
     });
