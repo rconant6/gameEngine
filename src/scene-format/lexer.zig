@@ -38,7 +38,7 @@ pub const Lexer = struct {
         .{ "i32", .i32 },             .{ "u32", .u32 },
         .{ "bool", .bool },           .{ "color", .color },
         .{ "asset_ref", .asset_ref }, .{ "font", .font },
-        .{ "zxl", .zxl },            .{ "template", .template },
+        .{ "zxl", .zxl },             .{ "template", .template },
     });
 
     src: [:0]const u8,

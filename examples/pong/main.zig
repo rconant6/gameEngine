@@ -35,9 +35,9 @@ pub fn main(init: std.process.Init) !void {
     try game.loadScene("game_over", "game_over");
 
     try game.declareStates(State, .{
-        .serve     = SD{ .scene = "pong", .world_policy = .preserve },
-        .playing   = SD{ .world_policy = .preserve },
-        .scored    = SD{ .world_policy = .preserve },
+        .serve = SD{ .scene = "pong", .world_policy = .preserve },
+        .playing = SD{ .world_policy = .preserve },
+        .scored = SD{ .world_policy = .preserve },
         .game_over = SD{ .scene = "game_over", .world_policy = .clear },
     });
 
@@ -67,7 +67,7 @@ pub fn main(init: std.process.Init) !void {
                 checkScore(game);
             },
             .scored => {
-                const sl = (game.getStateVar("score_left")  orelse engine.StateValue{ .int = 0 }).int;
+                const sl = (game.getStateVar("score_left") orelse engine.StateValue{ .int = 0 }).int;
                 const sr = (game.getStateVar("score_right") orelse engine.StateValue{ .int = 0 }).int;
                 if (sl >= win_score or sr >= win_score) {
                     try game.transitionTo(State, .game_over);
@@ -89,7 +89,6 @@ pub fn main(init: std.process.Init) !void {
         game.endFrame();
     }
 }
-
 
 fn checkScore(game: *engine.Engine) void {
     const entity = game.findEntityByTag("ball") orelse return;

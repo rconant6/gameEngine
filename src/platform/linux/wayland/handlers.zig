@@ -195,8 +195,7 @@ pub fn onPointerEvent(event: WlPointer.Event, s_ctx: *anyopaque) !void {
                 else => return,
             } });
         },
-        .frame, .axis_source, .axis_stop, .axis_discrete,
-        .axis_value120, .axis_relative_direction => {},
+        .frame, .axis_source, .axis_stop, .axis_discrete, .axis_value120, .axis_relative_direction => {},
     }
 }
 

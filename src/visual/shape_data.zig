@@ -11,7 +11,7 @@ pub const ShapeData = blk: {
     var enum_values: [len]u8 = undefined;
     var union_names: [len][]const u8 = undefined;
     var union_types: [len]type = undefined;
-    var union_attrs: [len]std.builtin.Type.UnionField.Attributes = undefined;
+    var union_attrs: [len]std.builtin.Type.Union.FieldAttributes = undefined;
 
     for (registry.shape_types, registry.shape_names, 0..) |shape_type, name, i| {
         enum_names[i] = name;
@@ -27,21 +27,21 @@ pub const ShapeData = blk: {
 
 pub const ShapeRegistry = struct {
     pub const shape_types = blk: {
-        const decls = @typeInfo(Shapes).@"struct".decls;
+        const decls = @typeInfo(Shapes).@"struct".decl_names;
         const decls_len = decls.len;
         var types: [decls_len]type = undefined;
         for (decls, 0..) |decl, i| {
-            types[i] = @field(Shapes, decl.name);
+            types[i] = @field(Shapes, decl);
         }
         break :blk types;
     };
 
     pub const shape_names = blk: {
-        const decls = @typeInfo(Shapes).@"struct".decls;
+        const decls = @typeInfo(Shapes).@"struct".decl_names;
         const decls_len = decls.len;
         var names: [decls_len][]const u8 = undefined;
         for (decls, 0..) |decl, i| {
-            names[i] = decl.name;
+            names[i] = decl;
         }
         break :blk names;
     };

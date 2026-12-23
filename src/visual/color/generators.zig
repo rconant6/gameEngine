@@ -111,7 +111,7 @@ pub fn getShade(c: Color) ?TaggedColor {
     const current_tone = c.tone();
     if (current_tone == .deep) return null;
 
-    const darker_tone: Tone = @enumFromInt(@intFromEnum(current_tone) - 1);
+    const darker_tone: Tone = @fromBackingInt(@intCast(@backingInt(current_tone) - 1));
     const bucket = Library.getHueTone(c.hue(), darker_tone);
     if (bucket.len == 0) return null;
 
@@ -124,7 +124,7 @@ pub fn getTint(c: Color) ?TaggedColor {
     const current_tone = c.tone();
     if (current_tone == .high) return null;
 
-    const lighter_tone: Tone = @enumFromInt(@intFromEnum(current_tone) + 1);
+    const lighter_tone: Tone = @fromBackingInt(@intCast(@backingInt(current_tone) + 1));
     const bucket = Library.getHueTone(c.hue(), lighter_tone);
     if (bucket.len == 0) return null;
 
@@ -144,7 +144,7 @@ pub fn getShades(c: Color) []const TaggedColor {
     var found = false;
 
     for (hue_bucket, 0..) |entry, i| {
-        if (@intFromEnum(entry.tone) < @intFromEnum(current_tone)) {
+        if (@backingInt(entry.tone) < @backingInt(current_tone)) {
             if (!found) {
                 start = i;
                 found = true;
@@ -168,7 +168,7 @@ pub fn getTints(c: Color) []const TaggedColor {
     var found = false;
 
     for (hue_bucket, 0..) |entry, i| {
-        if (@intFromEnum(entry.tone) > @intFromEnum(current_tone)) {
+        if (@backingInt(entry.tone) > @backingInt(current_tone)) {
             if (!found) {
                 start = i;
                 found = true;

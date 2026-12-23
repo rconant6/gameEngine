@@ -30,7 +30,7 @@ pub const Hue = enum { // h from hsv
         const normalized_h = @mod(h + 15.0, 360.0);
         const index = @as(u8, @intFromFloat(normalized_h / 30.0));
 
-        return @enumFromInt(@min(index, 11));
+        return @fromBackingInt(@intCast(@min(index, 11)));
     }
 };
 

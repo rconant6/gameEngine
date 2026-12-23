@@ -7,12 +7,12 @@ const Rgba = visual.Rgba;
 const max_colors = 256;
 
 pub const ZxlPalette = struct {
-    colors: [max_colors]Rgba = [_]Rgba{.{
+    colors: [max_colors]Rgba = @splat(.{
         .r = 0,
         .g = 0,
         .b = 0,
         .a = 0,
-    }} ** max_colors, // RGBA, index 0 = transparent
+    }), // RGBA, index 0 = transparent
     count: u8 = 1, // always have clear in 0
 
     pub fn addColor(self: *ZxlPalette, rgba: Rgba) u8 {

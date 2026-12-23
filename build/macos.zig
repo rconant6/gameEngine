@@ -56,7 +56,7 @@ pub fn configureModule(
 /// Result of building the Swift platform library.
 pub const SwiftBuildResult = struct {
     swift_step: *std.Build.Step,
-    lib_path: []const u8,
+    lib_path: std.Build.LazyPath,
     metallib_install: ?*std.Build.Step,
 };
 
@@ -64,7 +64,7 @@ pub const SwiftBuildResult = struct {
 pub fn buildSwiftLibrary(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.builtin.Optimize,
     renderer: RendererBackend,
 ) ?SwiftBuildResult {
     if (target.result.os.tag != .macos) return null;
@@ -75,62 +75,41 @@ pub fn buildSwiftLibrary(
         else => @panic("Unsupported architecture for macOS"),
     };
 
-    const config = if (optimize == .Debug) "debug" else "release";
-    const package_path = b.path("src/platform/macos").getPath(b);
-    const swift_scratch_rel = b.fmt("swift-build/{s}", .{config});
-    const swift_scratch = b.cache_root.join(b.allocator, &.{swift_scratch_rel}) catch @panic("OOM");
-    const swift_build_dir = b.path("src/platform/macos/.build").getPath(b);
+    const config = if (optimize == .debug) "debug" else "release";
+    const scratch = std.Build.LazyPath.cache_root.path(b, b.fmt("swift-build/{s}", .{config}));
 
-    const swift_build = b.addSystemCommand(&.{
-        "swift",          "build",
-        "--package-path", package_path,
-        "--scratch-path", swift_scratch,
-        "-c",             config,
-        "--arch",         arch,
-        "-Xswiftc",       "-DUSE_METAL",
-    });
-
-    // Clean the .build dir swift leaves behind
-    const swift_clean = b.addSystemCommand(&.{ "rm", "-rf", swift_build_dir });
-    swift_build.step.dependOn(&swift_clean.step);
-
-    // SPM (Xcode 27+) emits out/Products/<Config>; the `<config>` symlink in the
-    // scratch root points at it. Replaces the old `<triple>/<config>` layout.
-    const spm_lib_path = b.fmt("{s}/{s}/libMacPlatform.a", .{ swift_scratch, config });
+    // SwiftPM decides for itself what is stale, so always run it.
+    const swift_build = b.addSystemCommand(&.{ "swift", "build", "--package-path" });
+    swift_build.addDirectoryArg2(b.path("src/platform/macos"), .{});
+    swift_build.addArg("--scratch-path");
+    swift_build.addDirectoryArg2(scratch, .{});
+    swift_build.addArgs(&.{ "-c", config, "--arch", arch, "-Xswiftc", "-DUSE_METAL" });
+    swift_build.has_side_effects = true;
 
     // The Xcode 27 Swift toolchain emits N_LBRAC (0x32) debug stabs that Zig's
     // Mach-O parser rejects ("unexpected symbol stab type 0x32 as the first
     // entry"). Strip local/debug symbols into a copy and link that instead --
     // a copy, so SPM's own output stays untouched and it doesn't rebuild.
-    const lib_path = b.cache_root.join(b.allocator, &.{"libMacPlatform-stripped.a"}) catch @panic("OOM");
-    const strip_copy = b.addSystemCommand(&.{ "cp", spm_lib_path, lib_path });
-    strip_copy.step.dependOn(&swift_build.step);
-    const strip_lib = b.addSystemCommand(&.{ "xcrun", "strip", "-S", "-x", lib_path });
-    strip_lib.step.dependOn(&strip_copy.step);
-
-    const install_lib = b.addInstallFile(.{ .cwd_relative = lib_path }, "lib/libMacPlatform.a");
-    install_lib.step.dependOn(&strip_lib.step);
+    const strip_lib = b.addSystemCommand(&.{ "xcrun", "strip", "-S", "-x", "-o" });
+    const lib_path = strip_lib.addOutputFileArg2("libMacPlatform.a", .{});
+    // SPM (Xcode 27+) emits out/Products/<Config>; the `<config>` symlink in the
+    // scratch root points at it.
+    strip_lib.addFileArg2(scratch.path(b, b.fmt("{s}/libMacPlatform.a", .{config})), .{});
+    // Zig can't see that SwiftPM produces strip's input, so order them by hand.
+    strip_lib.step.dependOn(&swift_build.step);
 
     // Metal shaders
     var metallib_install: ?*std.Build.Step = null;
     if (renderer == .metal) {
-        const shaders_metal = b.path("src/platform/macos/swift/shaders.metal").getPath(b);
-        const shaders_air = b.cache_root.join(b.allocator, &.{"shaders.air"}) catch @panic("OOM");
-        const metallib_path = b.cache_root.join(b.allocator, &.{"default.metallib"}) catch @panic("OOM");
-
-        const metal_compile = b.addSystemCommand(&.{
-            "xcrun", "-sdk", "macosx", "metal", "-c", shaders_metal, "-o", shaders_air,
-        });
-        metal_compile.step.dependOn(&swift_build.step);
-
-        const metal_lib = b.addSystemCommand(&.{
-            "xcrun", "-sdk", "macosx", "metallib", shaders_air, "-o", metallib_path,
-        });
-        metal_lib.step.dependOn(&metal_compile.step);
-
-        const install_metallib = b.addInstallFile(.{ .cwd_relative = metallib_path }, "bin/default.metallib");
-        install_metallib.step.dependOn(&metal_lib.step);
-        metallib_install = &install_metallib.step;
+        const metal_compile = b.addSystemCommand(&.{ "xcrun", "-sdk", "macosx", "metal", "-c" });
+        metal_compile.addFileArg2(b.path("src/platform/macos/swift/shaders.metal"), .{});
+        metal_compile.addArg("-o");
+        const air = metal_compile.addOutputFileArg2("shaders.air", .{});
+        const metal_lib = b.addSystemCommand(&.{ "xcrun", "-sdk", "macosx", "metallib" });
+        metal_lib.addFileArg2(air, .{});
+        metal_lib.addArg("-o");
+        const metallib = metal_lib.addOutputFileArg2("default.metallib", .{});
+        metallib_install = &b.addInstallFile(metallib, "bin/default.metallib").step;
     }
 
     return .{
@@ -154,7 +133,7 @@ pub fn linkSwiftLibrary(
     // Link the SDK's libc++ rather than "c++", which makes Zig build its own
     // bundled libc++ from source -- that fails against the macOS 27 SDK headers.
     exe.root_module.linkSystemLibrary("c++.1", .{});
-    exe.root_module.addObjectFile(.{ .cwd_relative = sl.lib_path });
+    exe.root_module.addObjectFile(sl.lib_path);
     exe.step.dependOn(sl.swift_step);
 
     if (sl.metallib_install) |metallib_step| {

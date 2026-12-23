@@ -15,14 +15,14 @@ const TestSpec = struct {
 };
 
 fn mod(modules: *const Modules, id: M) *std.Build.Module {
-    return modules[@intFromEnum(id)];
+    return modules[@backingInt(id)];
 }
 
 /// Register all test suites on the given step.
 pub fn addAllTests(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.builtin.Optimize,
     modules: *const Modules,
     engine_lib: *std.Build.Step.Compile,
     test_step: *std.Build.Step,
@@ -347,7 +347,7 @@ pub fn addAllTests(
 fn addTest(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.builtin.Optimize,
     engine_lib: *std.Build.Step.Compile,
     test_step: *std.Build.Step,
     platform_step: ?*std.Build.Step,

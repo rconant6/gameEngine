@@ -5,7 +5,7 @@ const entity = @import("ecs");
 const ComponentStorage = entity.ComponentStorage;
 const Query = entity.Query;
 // Used to simulate generations that would come from the World
-const test_gens = [_]u32{0} ** 128;
+const test_gens: [128]u32 = @splat(0);
 
 // Test components
 const Position = struct {

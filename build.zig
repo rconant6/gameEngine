@@ -88,8 +88,8 @@ const module_defs = [_]ModuleDef{
         .name = "ecs",
         .path = "src/ecs/ecs.zig",
         .deps = &.{
-            .{ "math", .math },         .{ "visual", .visual },
-            .{ "action", .action },     .{ "registry", .registry },
+            .{ "math", .math },     .{ "visual", .visual },
+            .{ "action", .action }, .{ "registry", .registry },
             .{ "scene", .scene },
         },
     },
@@ -155,10 +155,10 @@ const module_defs = [_]ModuleDef{
         .name = "systems",
         .path = "src/systems/Systems.zig",
         .deps = &.{
-            .{ "math", .math },         .{ "ecs", .ecs },
-            .{ "visual", .visual },
-            .{ "renderer", .renderer }, .{ "assets", .assets },
-            .{ "action", .action },     .{ "game_state", .game_state },
+            .{ "math", .math },             .{ "ecs", .ecs },
+            .{ "visual", .visual },         .{ "renderer", .renderer },
+            .{ "assets", .assets },         .{ "action", .action },
+            .{ "game_state", .game_state },
         },
     },
     // App (window + renderer + input shell — used by tools and engine)
@@ -239,7 +239,7 @@ pub fn build(b: *std.Build) void {
         bool,
         "validation",
         "Enable validation layers (default: debug builds)",
-    ) orelse (optimize == .Debug);
+    ) orelse (optimize == .debug);
 
     const selected_renderer = renderer_backend orelse defaultRendererForTarget(target.result.os.tag);
 
@@ -272,12 +272,12 @@ pub fn build(b: *std.Build) void {
     }
 
     // Wire dependencies (debug is auto-injected into every source module)
-    const debug_idx = @intFromEnum(M.debug);
-    const build_options_idx = @intFromEnum(M.build_options);
-    const visual_idx = @intFromEnum(M.visual);
+    const debug_idx = @backingInt(M.debug);
+    const build_options_idx = @backingInt(M.build_options);
+    const visual_idx = @backingInt(M.visual);
     inline for (module_defs, 0..) |def, i| {
         for (def.deps) |dep| {
-            modules[i].addImport(dep[0], modules[@intFromEnum(dep[1])]);
+            modules[i].addImport(dep[0], modules[@backingInt(dep[1])]);
         }
         // Auto-inject debug into every source module (except debug itself,
         // build_options, and visual — visual is vocabulary and must stay
@@ -288,27 +288,47 @@ pub fn build(b: *std.Build) void {
     }
 
     // Platform-specific: include path for Swift bridge header
-    modules[@intFromEnum(M.platform)].addIncludePath(b.path("src/platform/macos/swift/include"));
+    modules[@backingInt(M.platform)].addIncludePath(b.path("src/platform/macos/swift/include"));
     // Platform-specific: include path for linux files
     if (target.result.os.tag == .linux) {
-        modules[@intFromEnum(M.platform)].addCSourceFile(.{
+        modules[@backingInt(M.platform)].addCSourceFile(.{
             .file = b.path("src/platform/linux/xdg-shell-private.c"),
             .flags = &.{},
         });
-        modules[@intFromEnum(M.platform)].addCSourceFile(.{
+        modules[@backingInt(M.platform)].addCSourceFile(.{
             .file = b.path("src/platform/linux/linux-dmabuf-v1-private.c"),
             .flags = &.{},
         });
     }
 
+    // C headers, translated to Zig modules
+    switch (target.result.os.tag) {
+        .macos => {
+            const bridge = addCHeader(b, target, optimize, "src/platform/macos/swift/include/macos_bridge.h");
+            modules[@backingInt(M.platform)].addImport("macos_bridge", bridge.createModule());
+        },
+        .linux => {
+            const wayland = addCHeader(b, target, optimize, "src/platform/linux/wayland_c.h");
+            // The module's include paths don't reach the translate step.
+            wayland.addIncludePath(b.path("src/platform/linux"));
+            modules[@backingInt(M.platform)].addImport("wayland_c", wayland.createModule());
+
+            if (selected_renderer == .vulkan) {
+                const vulkan = addCHeader(b, target, optimize, "src/renderer/gpu/vulkan/vulkan_c.h");
+                modules[@backingInt(M.renderer)].addImport("vulkan_c", vulkan.createModule());
+            }
+        },
+        else => {},
+    }
+
     // Platform linking on modules that need native frameworks
-    configurePlatformModule(b, modules[@intFromEnum(M.platform)], target, selected_renderer);
-    configurePlatformModule(b, modules[@intFromEnum(M.renderer)], target, selected_renderer);
+    configurePlatformModule(b, modules[@backingInt(M.platform)], target, selected_renderer);
+    configurePlatformModule(b, modules[@backingInt(M.renderer)], target, selected_renderer);
 
     // Convenience aliases
     const m = struct {
         fn get(mods: *const Modules, id: M) *std.Build.Module {
-            return mods[@intFromEnum(id)];
+            return mods[@backingInt(id)];
         }
     };
 
@@ -347,7 +367,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     for (tool_extra_deps) |dep| {
-        const def = module_defs[@intFromEnum(dep)];
+        const def = module_defs[@backingInt(dep)];
         zixelart_module.addImport(def.name, m.get(&modules, dep));
     }
 
@@ -370,7 +390,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     for (tool_extra_deps) |dep| {
-        const def = module_defs[@intFromEnum(dep)];
+        const def = module_defs[@backingInt(dep)];
         scene_editor_module.addImport(def.name, m.get(&modules, dep));
     }
 
@@ -393,7 +413,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     for (tool_extra_deps) |dep| {
-        const def = module_defs[@intFromEnum(dep)];
+        const def = module_defs[@backingInt(dep)];
         ui_playground_module.addImport(def.name, m.get(&modules, dep));
     }
 
@@ -564,6 +584,20 @@ pub fn build(b: *std.Build) void {
 // ========================================
 // Platform helpers
 // ========================================
+
+/// Translate a C header to Zig. Returns the step so callers can add include paths.
+fn addCHeader(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.Optimize,
+    header: []const u8,
+) *std.Build.Step.TranslateC {
+    return b.addTranslateC(.{
+        .root_source_file = b.path(header),
+        .target = target,
+        .optimize = optimize,
+    });
+}
 
 fn defaultRendererForTarget(os_tag: std.Target.Os.Tag) RendererBackend {
     return switch (os_tag) {

@@ -49,8 +49,8 @@ fn bucketFor(radius_world: f32, px_per_unit: f32) usize {
 }
 
 pub const ClipMap = struct {
-    scale: [2]f32 = .{0} ** 2,
-    offset: [2]f32 = .{0} ** 2,
+    scale: [2]f32 = @splat(0),
+    offset: [2]f32 = @splat(0),
 
     // camera + ortho + aspect -> scale/offset.
     // world→clip: (p - cam) / (ortho * {aspect, 1}), factored to p*scale + offset.
@@ -803,7 +803,7 @@ fn Tess(comptime V: type, comptime K: type) type {
             const corners = r.getCorners();
 
             if (style.fillColor()) |fc| {
-                const uv: [4][2]f32 = self.uv orelse [_][2]f32{.{ 0, 0 }} ** 4;
+                const uv: [4][2]f32 = self.uv orelse @splat(.{ 0, 0 });
 
                 const half_diag = (V2{
                     .x = r.half_width,

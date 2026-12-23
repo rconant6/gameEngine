@@ -65,17 +65,18 @@ test "TextState: delete at end and backspace at 0 are no-ops" {
 
 test "TextState: insert past capacity drops, buffer unchanged" {
     var t: TextState = .{};
-    const full = "a" ** TextState.capacity;
-    t.set(full);
+    const full: [TextState.capacity]u8 = @splat('a');
+    t.set(&full);
     t.insert('z');
     try testing.expectEqual(@as(usize, TextState.capacity), t.slice().len);
-    try testing.expectEqualStrings(full, t.slice());
+    try testing.expectEqualStrings(&full, t.slice());
 }
 
 test "TextState: set truncates on a codepoint boundary" {
     var t: TextState = .{};
     // 127 ascii + a 2-byte char straddling the 128 limit → the é is dropped whole.
-    const s = ("a" ** (TextState.capacity - 1)) ++ "é";
+    const fill: [TextState.capacity - 1]u8 = @splat('a');
+    const s = fill ++ "é";
     t.set(s);
     try testing.expectEqual(@as(u8, TextState.capacity - 1), t.len);
     try testing.expectEqual(t.len, t.caret);

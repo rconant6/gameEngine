@@ -21,7 +21,7 @@ const std = @import("std");
 pub fn addFuzzSteps(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.builtin.Optimize,
 ) void {
     // Stub debug module — no-op log, no platform/Swift deps.
     const debug_stub = b.createModule(.{
@@ -101,7 +101,7 @@ const FuzzSpec = struct {
 fn addFuzzer(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
+    optimize: std.builtin.Optimize,
     spec: FuzzSpec,
 ) void {
     const fuzz_mod = b.createModule(.{

@@ -22,17 +22,17 @@ pub const DebugCategory = GenerateDebugCategory(DebugCategoryEnum);
 
 fn GenerateDebugCategory(comptime CategoryEnum: type) type {
     const enum_info = @typeInfo(CategoryEnum).@"enum";
-    const field_count = enum_info.fields.len;
+    const field_count = enum_info.field_names.len;
     const padding_bits = (8 - (field_count % 8)) % 8;
 
     const total_fields = field_count + (if (padding_bits > 0) 1 else 0);
     var field_names: [total_fields][]const u8 = undefined;
     var field_types: [total_fields]type = undefined;
-    var field_attrs: [total_fields]std.builtin.Type.StructField.Attributes = undefined;
+    var field_attrs: [total_fields]std.builtin.Type.Struct.FieldAttributes = undefined;
 
     const true_val: bool = true;
-    for (enum_info.fields, 0..) |enum_field, i| {
-        field_names[i] = enum_field.name;
+    for (enum_info.field_names, 0..) |enum_field, i| {
+        field_names[i] = enum_field;
         field_types[i] = bool;
         field_attrs[i] = .{ .default_value_ptr = &true_val };
     }
@@ -121,7 +121,7 @@ fn GenerateDebugCategory(comptime CategoryEnum: type) type {
 }
 
 pub const DebugDraw = struct {
-    frame: Allocator,      // texts list backing, cleared each frame
+    frame: Allocator, // texts list backing, cleared each frame
     persistent: Allocator, // shape list backing, survives frame arena reset
     arrows: ArrayList(DebugArrow),
     circles: ArrayList(DebugCircle),

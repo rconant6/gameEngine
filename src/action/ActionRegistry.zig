@@ -88,11 +88,12 @@ fn makeDecode(comptime Params: type) DecodeFn {
         fn thunk(game: Allocator, props: []const Property) anyerror!?*const anyopaque {
             if (@sizeOf(Params) == 0) return null;
             const out = try game.create(Params);
-            inline for (@typeInfo(Params).@"struct".fields) |field| {
-                if (getProperty(props, field.name)) |prop| {
-                    @field(out.*, field.name) = try decodeValue(field.type, game, prop.value);
-                } else if (field.defaultValue()) |default| {
-                    @field(out.*, field.name) = default;
+            const info = @typeInfo(Params).@"struct";
+            inline for (info.field_names, info.field_types, info.field_attrs) |name, F, attrs| {
+                if (getProperty(props, name)) |prop| {
+                    @field(out.*, name) = try decodeValue(F, game, prop.value);
+                } else if (attrs.defaultValue(F)) |default| {
+                    @field(out.*, name) = default;
                 } else {
                     return error.MissingActionParam;
                 }

@@ -1,9 +1,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 // INFO: c.calls are for the swift bridge; not duplicated in windows/linux.zig
-const c = @cImport({
-    @cInclude("macos_bridge.h");
-});
+const c = @import("macos_bridge");
 const plat = @import("platform.zig");
 const Capabilities = plat.Capabilities;
 const DisplayInfo = plat.DisplayInfo;

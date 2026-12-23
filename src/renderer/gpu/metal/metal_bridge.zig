@@ -271,7 +271,7 @@ pub const MetalBridge = struct {
             device,
             vertex_function,
             fragment_function,
-            @intFromEnum(pixel_format),
+            @backingInt(pixel_format),
             sample_count,
         ) orelse MTLError.PipelineCreationFailed;
     }
@@ -285,8 +285,8 @@ pub const MetalBridge = struct {
         metal_render_pass_set_color_attachment(
             desc,
             texture,
-            @intFromEnum(load_action),
-            @intFromEnum(store_action),
+            @backingInt(load_action),
+            @backingInt(store_action),
             clear.r,
             clear.g,
             clear.b,
@@ -309,7 +309,7 @@ pub const MetalBridge = struct {
     ) void {
         metal_render_encoder_draw_primitives(
             encoder,
-            @intFromEnum(primitive_type),
+            @backingInt(primitive_type),
             vertex_start,
             vertex_count,
         );
@@ -324,7 +324,7 @@ pub const MetalBridge = struct {
     ) void {
         metal_render_encoder_draw_indexed_primitives(
             encoder,
-            @intFromEnum(primitive_type),
+            @backingInt(primitive_type),
             index_count,
             1, // is u32, 0 is for u16
             index_buffer,
@@ -365,7 +365,7 @@ pub const MetalBridge = struct {
             device,
             width,
             height,
-            @intFromEnum(format),
+            @backingInt(format),
         ) orelse MTLError.TextureCreationFailed;
     }
 
@@ -398,7 +398,7 @@ pub const MetalBridge = struct {
             device,
             vertex_function,
             fragment_function,
-            @intFromEnum(pixel_format),
+            @backingInt(pixel_format),
             sample_count,
         ) orelse MTLError.PipelineCreationFailed;
     }

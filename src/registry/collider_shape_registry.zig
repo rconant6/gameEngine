@@ -16,7 +16,7 @@ pub const ColliderData = blk: {
 
     var union_names: [len][]const u8 = undefined;
     var union_types: [len]type = undefined;
-    var union_attrs: [len]std.builtin.Type.UnionField.Attributes = undefined;
+    var union_attrs: [len]std.builtin.Type.Union.FieldAttributes = undefined;
     for (registry.shape_types, registry.shape_names, 0..) |shape_type, name, i| {
         union_names[i] = name;
         union_types[i] = shape_type;
@@ -28,19 +28,19 @@ pub const ColliderData = blk: {
 
 pub const ColliderRegistry = struct {
     pub const shape_types = blk: {
-        const decls = @typeInfo(Colliders).@"struct".decls;
+        const decls = @typeInfo(Colliders).@"struct".decl_names;
         var types: [decls.len]type = undefined;
         for (decls, 0..) |decl, i| {
-            types[i] = @field(Colliders, decl.name);
+            types[i] = @field(Colliders, decl);
         }
         break :blk types;
     };
 
     pub const shape_names = blk: {
-        const decls = @typeInfo(Colliders).@"struct".decls;
+        const decls = @typeInfo(Colliders).@"struct".decl_names;
         var names: [decls.len][:0]const u8 = undefined;
         for (decls, 0..) |decl, i| {
-            names[i] = decl.name;
+            names[i] = decl;
         }
         break :blk names;
     };

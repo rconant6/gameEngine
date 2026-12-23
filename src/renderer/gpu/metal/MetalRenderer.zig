@@ -90,7 +90,7 @@ pub fn init(
 
     const shader_path = try getShaderPath(persistent, io);
     defer persistent.free(shader_path);
-    const shader_path_z = try persistent.dupeZ(u8, shader_path);
+    const shader_path_z = try persistent.dupeSentinel(u8, shader_path, 0);
     defer persistent.free(shader_path_z);
     const library = try mb.createLibraryFromFile(device, shader_path_z);
     const vertex_fn = try mb.createFunction(library, "vertex_main");
@@ -117,7 +117,7 @@ pub fn init(
     const batch = Batch(MetalVertex, DrawKey).init(persistent);
 
     // Vertex buffers: rings of FRAMES_IN_FLIGHT
-    const options = @intFromEnum(MTLResourceOptions.storageModeShared);
+    const options = @backingInt(MTLResourceOptions.storageModeShared);
     var vertex_buffers: [3]*MTLBuffer = undefined;
     var index_buffers: [3]*MTLBuffer = undefined;
     var xform_buffers: [3]*MTLBuffer = undefined;
@@ -319,7 +319,7 @@ pub fn render(self: *Self, r: Renderable, ctx: anytype) void {
 
     const key: DrawKey = .{
         .prim = .triangle,
-        .space = @enumFromInt(@intFromEnum(r.space)),
+        .space = @fromBackingInt(@intCast(@backingInt(r.space))),
         .tex = tex,
         .is_sdf = r.sdf,
     };

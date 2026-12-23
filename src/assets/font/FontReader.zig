@@ -171,10 +171,10 @@ pub const FontReader = struct {
 
 fn swapEndianness(comptime T: type, value: T) T {
     var result: T = undefined;
-    inline for (@typeInfo(T).@"struct".fields) |field| {
-        @field(result, field.name) = std.mem.bigToNative(
-            field.type,
-            @field(value, field.name),
+    inline for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |name, F| {
+        @field(result, name) = std.mem.bigToNative(
+            F,
+            @field(value, name),
         );
     }
 
@@ -182,6 +182,6 @@ fn swapEndianness(comptime T: type, value: T) T {
 }
 
 fn fromBigEndian(comptime T: type, bytes: []const u8) T {
-    const raw: T = @bitCast(bytes[0..@sizeOf(T)].*);
+    const raw = std.mem.bytesToValue(T, bytes[0..@sizeOf(T)]);
     return swapEndianness(T, raw);
 }

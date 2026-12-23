@@ -376,16 +376,16 @@ pub const Instantiator = struct {
             for (props) |prop| {
                 var field_found = false;
 
-                inline for (std.meta.fields(ComponentType)) |field| {
-                    if (std.mem.eql(u8, field.name, prop.name)) {
+                inline for (@typeInfo(ComponentType).@"struct".field_names, @typeInfo(ComponentType).@"struct".field_types) |field_name, FieldT| {
+                    if (std.mem.eql(u8, field_name, prop.name)) {
                         field_found = true;
 
                         const field_value = try self.extractValueForType(
-                            field.type,
+                            FieldT,
                             prop.value,
                         );
                         if (field_value) |val|
-                            @field(component, field.name) = val;
+                            @field(component, field_name) = val;
                         break;
                     }
                 }
@@ -427,25 +427,25 @@ pub const Instantiator = struct {
                 var field_found = false;
 
                 // NOTE: this handles non-shape related fields (colors etc.)
-                inline for (std.meta.fields(Components.Sprite)) |field| {
-                    if (std.mem.eql(u8, field.name, prop.name)) {
+                inline for (@typeInfo(Components.Sprite).@"struct".field_names, @typeInfo(Components.Sprite).@"struct".field_types) |field_name, FieldT| {
+                    if (std.mem.eql(u8, field_name, prop.name)) {
                         field_found = true;
                         const field_value = try self.extractValueForType(
-                            field.type,
+                            FieldT,
                             prop.value,
                         );
                         if (field_value) |val| {
-                            @field(component, field.name) = val;
+                            @field(component, field_name) = val;
                         }
                         break;
                     }
                 }
                 // NOTE: shape's fields are mixed in with sprite's in .scene files
                 if (!field_found) {
-                    inline for (std.meta.fields(ShapeType)) |shape_field| {
-                        if (std.mem.eql(u8, shape_field.name, prop.name)) {
+                    inline for (@typeInfo(ShapeType).@"struct".field_names, @typeInfo(ShapeType).@"struct".field_types) |shape_name, ShapeF| {
+                        if (std.mem.eql(u8, shape_name, prop.name)) {
                             if (comptime owns_points) {
-                                if (std.mem.eql(u8, shape_field.name, "points")) {
+                                if (std.mem.eql(u8, shape_name, "points")) {
                                     raw_points = try self.extractValueForType(
                                         []const V2,
                                         prop.value,
@@ -457,8 +457,8 @@ pub const Instantiator = struct {
                             }
 
                             if (is_screen_space and
-                                (std.mem.eql(u8, shape_field.name, "center") or
-                                    std.mem.eql(u8, shape_field.name, "origin")))
+                                (std.mem.eql(u8, shape_name, "center") or
+                                    std.mem.eql(u8, shape_name, "origin")))
                             {
                                 field_found = true;
                                 break;
@@ -466,11 +466,11 @@ pub const Instantiator = struct {
 
                             field_found = true;
                             const field_value = try self.extractValueForType(
-                                shape_field.type,
+                                ShapeF,
                                 prop.value,
                             );
                             if (field_value) |val| {
-                                @field(shape, shape_field.name) = val;
+                                @field(shape, shape_name) = val;
                             }
                             break;
                         }
@@ -504,14 +504,14 @@ pub const Instantiator = struct {
 
         if (collider_block.properties) |props| {
             for (props) |prop| {
-                inline for (std.meta.fields(ColliderShapeType)) |field| {
-                    if (std.mem.eql(u8, field.name, prop.name)) {
+                inline for (@typeInfo(ColliderShapeType).@"struct".field_names, @typeInfo(ColliderShapeType).@"struct".field_types) |field_name, FieldT| {
+                    if (std.mem.eql(u8, field_name, prop.name)) {
                         const field_value = try self.extractValueForType(
-                            field.type,
+                            FieldT,
                             prop.value,
                         );
                         if (field_value) |val| {
-                            @field(shape_data, field.name) = val;
+                            @field(shape_data, field_name) = val;
                         }
                     }
                 }
@@ -568,29 +568,29 @@ pub const Instantiator = struct {
         var trigger: TriggerType = undefined;
 
         if (trigger_block.properties) |props| {
-            inline for (std.meta.fields(TriggerType)) |field| {
-                if (std.mem.eql(u8, field.name, "actions")) {
+            inline for (@typeInfo(TriggerType).@"struct".field_names, @typeInfo(TriggerType).@"struct".field_types, @typeInfo(TriggerType).@"struct".field_attrs) |field_name, FieldT, attrs| {
+                if (std.mem.eql(u8, field_name, "actions")) {
                     // NOTE: skip the actions, will build at the end
-                } else if (@typeInfo(field.type) == .@"union") {
-                    var union_value: ?field.type = null;
-                    inline for (std.meta.fields(field.type)) |union_field| {
-                        if (getProperty(props, union_field.name)) |prop| {
-                            const value = try self.extractValueForType(union_field.type, prop.value) orelse {
+                } else if (@typeInfo(FieldT) == .@"union") {
+                    var union_value: ?FieldT = null;
+                    inline for (@typeInfo(FieldT).@"union".field_names, @typeInfo(FieldT).@"union".field_types) |union_name, UnionF| {
+                        if (getProperty(props, union_name)) |prop| {
+                            const value = try self.extractValueForType(UnionF, prop.value) orelse {
                                 return InstantiatorError.MissingRequiredField;
                             };
-                            union_value = @unionInit(field.type, union_field.name, value);
+                            union_value = @unionInit(FieldT, union_name, value);
                             break;
                         }
                     }
                     if (union_value) |uv| {
-                        @field(trigger, field.name) = uv;
+                        @field(trigger, field_name) = uv;
                     } else {
                         return InstantiatorError.MissingRequiredField;
                     }
                 } else {
-                    if (getProperty(props, field.name)) |prop| {
+                    if (getProperty(props, field_name)) |prop| {
                         const extracted = try self.extractValueForType(
-                            field.type,
+                            FieldT,
                             prop.value,
                         ) orelse
                             return InstantiatorError.MissingRequiredField;
@@ -599,13 +599,13 @@ pub const Instantiator = struct {
                         // CollisionTrigger.deinit). Other string fields are matched
                         // against live data each frame and don't escape, but this
                         // one is stored on the component.
-                        if (comptime std.mem.eql(u8, field.name, "other_tag_pattern")) {
-                            @field(trigger, field.name) = try self.persistent.dupe(u8, extracted);
+                        if (comptime std.mem.eql(u8, field_name, "other_tag_pattern")) {
+                            @field(trigger, field_name) = try self.persistent.dupe(u8, extracted);
                         } else {
-                            @field(trigger, field.name) = extracted;
+                            @field(trigger, field_name) = extracted;
                         }
-                    } else if (field.defaultValue()) |default| {
-                        @field(trigger, field.name) = default;
+                    } else if (attrs.defaultValue(FieldT)) |default| {
+                        @field(trigger, field_name) = default;
                     } else {
                         return InstantiatorError.MissingRequiredField;
                     }
@@ -812,11 +812,11 @@ fn getDefaultValue(comptime T: type) T {
         },
         .@"struct" => |struct_info| {
             var result: T = undefined;
-            inline for (struct_info.fields) |field| {
-                if (field.defaultValue()) |default_val| {
-                    @field(result, field.name) = default_val;
+            inline for (struct_info.field_names, struct_info.field_types, struct_info.field_attrs) |field_name, FieldT, attrs| {
+                if (attrs.defaultValue(FieldT)) |default_val| {
+                    @field(result, field_name) = default_val;
                 } else {
-                    @field(result, field.name) = getDefaultValue(field.type);
+                    @field(result, field_name) = getDefaultValue(FieldT);
                 }
             }
             return result;
@@ -829,16 +829,15 @@ fn getDefaultValue(comptime T: type) T {
             return result;
         },
         .@"enum" => |enum_info| {
-            if (enum_info.fields.len > 0) {
-                return @enumFromInt(enum_info.fields[0].value);
+            if (enum_info.field_names.len > 0) {
+                return @fromBackingInt(@intCast(enum_info.field_values[0]));
             }
             @compileError("Cannot provide default for empty enum: " ++ @typeName(T));
         },
         .@"union" => |union_info| {
-            if (union_info.fields.len > 0) {
-                const first_field = union_info.fields[0];
-                const field_value = getDefaultValue(first_field.type);
-                return @unionInit(T, first_field.name, field_value);
+            if (union_info.field_names.len > 0) {
+                const field_value = getDefaultValue(union_info.field_types[0]);
+                return @unionInit(T, union_info.field_names[0], field_value);
             }
             @compileError("Cannot provide default for empty union: " ++ @typeName(T));
         },

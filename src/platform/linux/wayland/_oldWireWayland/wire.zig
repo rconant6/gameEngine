@@ -146,7 +146,7 @@ pub const Connection = struct {
 
     // MARK: Internal Helpers
     fn sendRaw(self: *Connection, obj_id: u32, msg: anytype) !void {
-        const opcode: u16 = @intCast(@intFromEnum(std.meta.activeTag(msg)));
+        const opcode: u16 = @intCast(@backingInt(std.meta.activeTag(msg)));
         const msg_len = emit(obj_id, opcode, msg, &self.send_buf);
 
         self.writer.interface.writeAll(self.send_buf[0..msg_len]) catch |e| {
@@ -262,7 +262,7 @@ pub const Connection = struct {
         offset += 4; // fill in opcode and size after we calculate it
 
         inline for (@typeInfo(@TypeOf(msg)).@"union".fields, 0..) |u_field, idx| {
-            if (@intFromEnum(std.meta.activeTag(msg)) == idx) {
+            if (@backingInt(std.meta.activeTag(msg)) == idx) {
                 const payload = @field(msg, u_field.name);
                 inline for (@typeInfo(@TypeOf(payload)).@"struct".fields) |field| {
                     const value = @field(payload, field.name);

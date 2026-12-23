@@ -21,7 +21,7 @@ pub const Callback = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(Callback.Event.done) == 0);
+    std.debug.assert(@backingInt(Callback.Event.done) == 0);
 }
 
 const wl = @import("wl.zig");

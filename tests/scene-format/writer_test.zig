@@ -30,7 +30,7 @@ const Reparsed = struct {
 };
 
 fn reParse(gpa: std.mem.Allocator, out: []const u8) !Reparsed {
-    const src = try gpa.dupeZ(u8, out);
+    const src = try gpa.dupeSentinel(u8, out, 0);
     errdefer gpa.free(src);
     var parser = try Parser.init(gpa, src, "out.scene");
     const scene = try parser.parse();

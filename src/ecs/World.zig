@@ -220,7 +220,7 @@ pub fn findEntitiesByPattern(
 }
 
 pub fn query(self: *Self, comptime component_types: anytype) Query(buildStorageTupleType(component_types)) {
-    inline for (0..std.meta.fields(@TypeOf(component_types)).len) |i| {
+    inline for (0..@typeInfo(@TypeOf(component_types)).@"struct".field_names.len) |i| {
         const T = component_types[i];
         const name = @typeName(T);
         if (!self.component_storages.contains(name)) {
@@ -233,14 +233,14 @@ pub fn query(self: *Self, comptime component_types: anytype) Query(buildStorageT
     const StorageTupleType = buildStorageTupleType(component_types);
     var storages: StorageTupleType = undefined;
 
-    inline for (0..std.meta.fields(@TypeOf(component_types)).len) |i| {
+    inline for (0..@typeInfo(@TypeOf(component_types)).@"struct".field_names.len) |i| {
         @field(storages, std.fmt.comptimePrint("{d}", .{i})) = self.getStorage(component_types[i]);
     }
 
     return Query(StorageTupleType).init(storages, self.generations.items);
 }
 fn buildStorageTupleType(comptime component_types: anytype) type {
-    const num = std.meta.fields(@TypeOf(component_types)).len;
+    const num = @typeInfo(@TypeOf(component_types)).@"struct".field_names.len;
     var types: [num]type = undefined;
     inline for (0..num) |i| {
         types[i] = *ComponentStorage(component_types[i]);

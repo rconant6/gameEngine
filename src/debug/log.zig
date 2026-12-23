@@ -154,7 +154,7 @@ pub const Logger = struct {
             try FileSink.init(file_sink, io);
             sinks[1] = file_sink.sink();
 
-            const min_level = if (builtin.mode == .Debug) .trace else .warn;
+            const min_level = if (builtin.mode == .debug) .trace else .warn;
             ptr.* = .{
                 .persistent = p_gpa,
                 .sinks = sinks,
@@ -195,10 +195,10 @@ fn shouldLog(category: LogCategory, level: LogLevel) bool {
 
     const gl = Logger.global_logger;
 
-    if (!(@intFromEnum(level) >= @intFromEnum(gl.min_level))) {
+    if (!(@backingInt(level) >= @backingInt(gl.min_level))) {
         const cat_level = gl.category_filters.get(category) orelse return false;
         if (cat_level) |cl| {
-            return @intFromEnum(cl) <= @intFromEnum(level);
+            return @backingInt(cl) <= @backingInt(level);
         } else {
             return false;
         }
@@ -238,7 +238,7 @@ pub fn log(
     internalLog(level, category, fmt, args);
 }
 
-pub const debug_enabled = builtin.mode == .Debug;
+pub const debug_enabled = builtin.mode == .debug;
 
 pub const trace: fn (
     LogCategory,

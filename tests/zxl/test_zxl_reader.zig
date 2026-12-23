@@ -143,7 +143,7 @@ test "ZxlReader: toRgbaBuffer expands correctly" {
 // ========================================
 
 test "ZxlReader: invalid magic returns error" {
-    var bad = [_]u8{0} ** 16;
+    var bad: [16]u8 = @splat(0);
     bad[0] = 'N';
     bad[1] = 'O';
     bad[2] = 'P';

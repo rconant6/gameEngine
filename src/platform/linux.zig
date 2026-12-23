@@ -194,7 +194,7 @@ pub fn createWindow(config: WindowConfig) !*Window {
     win.state.xdg_toplevel.proxy = .{ .ptr = @ptrCast(toplevel), .handler = handlers.onXdgToplevelEvent, .ctx = win };
     win.state.xdg_toplevel.proxy.listen();
 
-    const title_z = try persistent.dupeZ(u8, config.title);
+    const title_z = try persistent.dupeSentinel(u8, config.title, 0);
     defer persistent.free(title_z);
     c.xdg_toplevel_set_title(toplevel, title_z.ptr);
 
@@ -219,7 +219,6 @@ pub fn createWindow(config: WindowConfig) !*Window {
 
     return win;
 }
-
 
 pub fn pollNextEvent() ?Event {
     _ = c.wl_display_flush(ws.display);

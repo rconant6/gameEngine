@@ -16,7 +16,7 @@ pub const ComponentData = blk: {
 
     var union_names: [len][]const u8 = undefined;
     var union_types: [len]type = undefined;
-    var union_attrs: [len]std.builtin.Type.UnionField.Attributes = undefined;
+    var union_attrs: [len]std.builtin.Type.Union.FieldAttributes = undefined;
     for (registry.component_types, registry.component_names, 0..) |comp_type, name, i| {
         union_names[i] = name;
         union_types[i] = comp_type;
@@ -38,8 +38,8 @@ pub const ComponentRegistry = struct {
 
     const component_count = blk: {
         var n = 0;
-        for (@typeInfo(Components).@"struct".decls) |decl| {
-            if (isComponentDecl(decl.name)) n += 1;
+        for (@typeInfo(Components).@"struct".decl_names) |decl| {
+            if (isComponentDecl(decl)) n += 1;
         }
         break :blk n;
     };
@@ -47,9 +47,9 @@ pub const ComponentRegistry = struct {
     pub const component_types = blk: {
         var types: [component_count]type = undefined;
         var i = 0;
-        for (@typeInfo(Components).@"struct".decls) |decl| {
-            if (!isComponentDecl(decl.name)) continue;
-            types[i] = @field(Components, decl.name);
+        for (@typeInfo(Components).@"struct".decl_names) |decl| {
+            if (!isComponentDecl(decl)) continue;
+            types[i] = @field(Components, decl);
             i += 1;
         }
         break :blk types;
@@ -58,9 +58,9 @@ pub const ComponentRegistry = struct {
     pub const component_names = blk: {
         var names: [component_count][]const u8 = undefined;
         var i = 0;
-        for (@typeInfo(Components).@"struct".decls) |decl| {
-            if (!isComponentDecl(decl.name)) continue;
-            names[i] = decl.name;
+        for (@typeInfo(Components).@"struct".decl_names) |decl| {
+            if (!isComponentDecl(decl)) continue;
+            names[i] = decl;
             i += 1;
         }
         break :blk names;

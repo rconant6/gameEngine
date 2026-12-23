@@ -1,6 +1,6 @@
 # zig gameEngine
 
-> A learning-first game engine + tooling ecosystem, written in **Zig 0.16**.
+> A learning-first game engine + tooling ecosystem, written in **Zig 0.17**.
 > The bet: a teenager should be able to go from *"here is a computer"* to
 > *"I made a game"* — with a real engine, a real editor, and a real art tool, not a toy.
 
@@ -39,7 +39,7 @@ an explicit dependency graph in `build.zig` and layered tests.
 
 ## Quick start
 
-Requires **Zig 0.16.0**. On macOS the build also compiles the Swift platform
+Requires **Zig 0.17**. On macOS the build also compiles the Swift platform
 layer and Metal shaders for you.
 
 ```bash

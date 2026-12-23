@@ -11,9 +11,9 @@ pub fn declareStates(
     comptime S: type,
     descriptors: anytype,
 ) !void {
-    inline for (std.meta.fields(S)) |field| {
-        const d: StateDescriptor = @field(descriptors, field.name);
-        _ = self.state_manager.declareRoot(field.name, d) catch {
+    inline for (@typeInfo(S).@"enum".field_names) |field| {
+        const d: StateDescriptor = @field(descriptors, field);
+        _ = self.state_manager.declareRoot(field, d) catch {
             log.fatal(
                 .engine,
                 "Unable to declare Game States: {s}",
@@ -34,9 +34,9 @@ pub fn declareChildren(
         log.fatal(.engine, "Parent state not declared: {s}", .{@tagName(parent)});
         return;
     };
-    inline for (std.meta.fields(C)) |c_field| {
-        const d: StateDescriptor = @field(descriptors, c_field.name);
-        _ = self.state_manager.declareChild(c_field.name, parent_node, d) catch {
+    inline for (@typeInfo(C).@"enum".field_names) |c_field| {
+        const d: StateDescriptor = @field(descriptors, c_field);
+        _ = self.state_manager.declareChild(c_field, parent_node, d) catch {
             log.fatal(
                 .engine,
                 "Unable to add ContentLayers: {s} to ParentState {s}",

@@ -15,16 +15,16 @@ pub const ColorLibrary = struct {
         return &entries;
     }
     pub fn getHue(h: Hue) []const TaggedColor {
-        return hue_buckets[@intFromEnum(h)];
+        return hue_buckets[@backingInt(h)];
     }
     pub fn getTone(t: Tone) []const TaggedColor {
-        return tone_buckets[@intFromEnum(t)];
+        return tone_buckets[@backingInt(t)];
     }
     pub fn getSat(s: Saturation) []const TaggedColor {
-        return sat_buckets[@intFromEnum(s)];
+        return sat_buckets[@backingInt(s)];
     }
     pub fn getTemp(t: Temperature) []const TaggedColor {
-        return temp_buckets[@intFromEnum(t)];
+        return temp_buckets[@backingInt(t)];
     }
     pub fn getHueTone(h: Hue, t: Tone) []const TaggedColor {
         const hue_colors = getHue(h);
@@ -102,23 +102,23 @@ pub const ColorLibrary = struct {
         return entries.len;
     }
     pub fn getHueCount(h: Hue) usize {
-        return hue_buckets[@intFromEnum(h)].len;
+        return hue_buckets[@backingInt(h)].len;
     }
     pub fn getToneCount(t: Tone) usize {
-        return tone_buckets[@intFromEnum(t)].len;
+        return tone_buckets[@backingInt(t)].len;
     }
     pub fn getSatCount(s: Saturation) usize {
-        return sat_buckets[@intFromEnum(s)].len;
+        return sat_buckets[@backingInt(s)].len;
     }
     pub fn getTempCount(t: Temperature) usize {
-        return temp_buckets[@intFromEnum(t)].len;
+        return temp_buckets[@backingInt(t)].len;
     }
 
     const count = blk: {
         @setEvalBranchQuota(3000);
         var c = 0;
-        for (@typeInfo(Colors).@"struct".decls) |decl| {
-            if (@TypeOf(@field(Colors, decl.name)) == Color) c += 1;
+        for (@typeInfo(Colors).@"struct".decl_names) |decl| {
+            if (@TypeOf(@field(Colors, decl)) == Color) c += 1;
         }
         break :blk c;
     };
@@ -126,10 +126,10 @@ pub const ColorLibrary = struct {
         @setEvalBranchQuota(30000);
         var data: [count]TaggedColor = undefined;
         var i = 0;
-        for (@typeInfo(Colors).@"struct".decls) |decl| {
-            const val = @field(Colors, decl.name);
+        for (@typeInfo(Colors).@"struct".decl_names) |decl| {
+            const val = @field(Colors, decl);
             if (@TypeOf(val) == Color) {
-                data[i] = TaggedColor.from(val, decl.name);
+                data[i] = TaggedColor.from(val, decl);
                 i += 1;
             }
         }
@@ -163,7 +163,7 @@ pub const ColorLibrary = struct {
                     end = i + 1;
                 }
             }
-            buckets[@intFromEnum(t)] = if (found) sorted_data[start..end] else &[_]T{};
+            buckets[@backingInt(t)] = if (found) sorted_data[start..end] else &[_]T{};
         }
         return buckets;
     }
@@ -182,29 +182,29 @@ pub const ColorLibrary = struct {
     // MARK: Sorting functions for bucketizing
     // NOTE: The Rainbow (Main Discovery)
     fn hueFirst(_: void, a: TaggedColor, b: TaggedColor) bool {
-        if (a.hue != b.hue) return @intFromEnum(a.hue) < @intFromEnum(b.hue);
-        if (a.tone != b.tone) return @intFromEnum(a.tone) < @intFromEnum(b.tone);
-        return @intFromEnum(a.saturation) < @intFromEnum(b.saturation);
+        if (a.hue != b.hue) return @backingInt(a.hue) < @backingInt(b.hue);
+        if (a.tone != b.tone) return @backingInt(a.tone) < @backingInt(b.tone);
+        return @backingInt(a.saturation) < @backingInt(b.saturation);
     }
 
     // NOTE: The Value Scale (For Shading/Contrast)
     fn toneFirst(_: void, a: TaggedColor, b: TaggedColor) bool {
-        if (a.tone != b.tone) return @intFromEnum(a.tone) < @intFromEnum(b.tone);
-        if (a.hue != b.hue) return @intFromEnum(a.hue) < @intFromEnum(b.hue);
-        return @intFromEnum(a.saturation) < @intFromEnum(b.saturation);
+        if (a.tone != b.tone) return @backingInt(a.tone) < @backingInt(b.tone);
+        if (a.hue != b.hue) return @backingInt(a.hue) < @backingInt(b.hue);
+        return @backingInt(a.saturation) < @backingInt(b.saturation);
     }
 
     // NOTE: The Glow/Vibe (For Accents)
     fn satFirst(_: void, a: TaggedColor, b: TaggedColor) bool {
-        if (a.saturation != b.saturation) return @intFromEnum(a.saturation) < @intFromEnum(b.saturation);
-        if (a.tone != b.tone) return @intFromEnum(a.tone) < @intFromEnum(b.tone); // Keep light-to-dark gradient
-        return @intFromEnum(a.hue) < @intFromEnum(b.hue);
+        if (a.saturation != b.saturation) return @backingInt(a.saturation) < @backingInt(b.saturation);
+        if (a.tone != b.tone) return @backingInt(a.tone) < @backingInt(b.tone); // Keep light-to-dark gradient
+        return @backingInt(a.hue) < @backingInt(b.hue);
     }
 
     // NOTE: The Mood (For World-Building)
     fn tempFirst(_: void, a: TaggedColor, b: TaggedColor) bool {
-        if (a.temp != b.temp) return @intFromEnum(a.temp) < @intFromEnum(b.temp);
-        if (a.hue != b.hue) return @intFromEnum(a.hue) < @intFromEnum(b.hue); // Group reds with reds
-        return @intFromEnum(a.tone) < @intFromEnum(b.tone);
+        if (a.temp != b.temp) return @backingInt(a.temp) < @backingInt(b.temp);
+        if (a.hue != b.hue) return @backingInt(a.hue) < @backingInt(b.hue); // Group reds with reds
+        return @backingInt(a.tone) < @backingInt(b.tone);
     }
 };

@@ -8,7 +8,7 @@ pub const LogLevel = log.LogLevel;
 pub const LogCategory = log.LogCategory;
 pub const LogEntry = log.LogEntry;
 pub const Logger = log.Logger;
-pub const debug_enabled = builtin.mode == .Debug;
+pub const debug_enabled = builtin.mode == .debug;
 
 // MARK: DebugManager
 const DebugManagerImpl = @import("DebugManager.zig");
@@ -171,22 +171,22 @@ const DebugDrawStub = struct {
 // is the drift we care about. Parameter *types* are deliberately not compared --
 // stubs legitimately widen concrete types to `anytype`.
 fn assertStubParity(comptime Impl: type, comptime Stub: type, comptime label: []const u8) void {
-    for (@typeInfo(Impl).@"struct".decls) |decl| {
-        const impl_field = @field(Impl, decl.name);
+    for (@typeInfo(Impl).@"struct".decl_names) |decl| {
+        const impl_field = @field(Impl, decl);
         const impl_info = @typeInfo(@TypeOf(impl_field));
         if (impl_info != .@"fn") continue;
 
-        if (!@hasDecl(Stub, decl.name)) {
-            @compileError(label ++ " stub is missing method '" ++ decl.name ++ "'");
+        if (!@hasDecl(Stub, decl)) {
+            @compileError(label ++ " stub is missing method '" ++ decl ++ "'");
         }
-        const stub_info = @typeInfo(@TypeOf(@field(Stub, decl.name)));
+        const stub_info = @typeInfo(@TypeOf(@field(Stub, decl)));
         if (stub_info != .@"fn") {
-            @compileError(label ++ " stub's '" ++ decl.name ++ "' is not a function");
+            @compileError(label ++ " stub's '" ++ decl ++ "' is not a function");
         }
-        if (impl_info.@"fn".params.len != stub_info.@"fn".params.len) {
+        if (impl_info.@"fn".param_types.len != stub_info.@"fn".param_types.len) {
             @compileError(std.fmt.comptimePrint(
                 "{s} stub's '{s}' takes {d} param(s), impl takes {d}",
-                .{ label, decl.name, stub_info.@"fn".params.len, impl_info.@"fn".params.len },
+                .{ label, decl, stub_info.@"fn".param_types.len, impl_info.@"fn".param_types.len },
             ));
         }
     }

@@ -71,10 +71,10 @@ const MTLHazardTrackingMode = enum(u32) {
     untracked = 0x100,
 };
 pub const MTLResourceOptions = enum(u32) {
-    storageModeShared = @intFromEnum(MTLStorageMode.shared),
+    storageModeShared = @backingInt(MTLStorageMode.shared),
     // storageModeManaged = @intFromEnum(MTLStorageMode.managed),
-    storageModePrivate = @intFromEnum(MTLStorageMode.private),
-    storageModeMemoryless = @intFromEnum(MTLStorageMode.memoryless),
+    storageModePrivate = @backingInt(MTLStorageMode.private),
+    storageModeMemoryless = @backingInt(MTLStorageMode.memoryless),
     // cpuCacheModeDefaultCache = @intFromEnum(MTLCPUCacheMode.defaultCache),
     // cpuCacheModeWriteCombined = @intFromEnum(MTLCPUCacheMode.writeCombined),
     // hazardTrackingModeTracked = @intFromEnum(MTLHazardTrackingMode.tracked),

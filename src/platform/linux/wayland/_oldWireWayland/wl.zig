@@ -37,10 +37,10 @@ pub const WlErrors = enum {
     implementation, // implementation error on the compositor side
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlErrors.invalid_obj) == 0);
-    std.debug.assert(@intFromEnum(WlErrors.invalid_method) == 1);
-    std.debug.assert(@intFromEnum(WlErrors.no_memory) == 2);
-    std.debug.assert(@intFromEnum(WlErrors.implementation) == 3);
+    std.debug.assert(@backingInt(WlErrors.invalid_obj) == 0);
+    std.debug.assert(@backingInt(WlErrors.invalid_method) == 1);
+    std.debug.assert(@backingInt(WlErrors.no_memory) == 2);
+    std.debug.assert(@backingInt(WlErrors.implementation) == 3);
 }
 
 // wl_display (obj_id = 1, fixed by protocol)
@@ -62,11 +62,11 @@ pub const WlDisplay = struct {
         },
     };
     comptime {
-        std.debug.assert(@intFromEnum(WlDisplay.Request.sync) == 0);
-        std.debug.assert(@intFromEnum(WlDisplay.Request.get_registry) == 1);
+        std.debug.assert(@backingInt(WlDisplay.Request.sync) == 0);
+        std.debug.assert(@backingInt(WlDisplay.Request.get_registry) == 1);
 
-        std.debug.assert(@intFromEnum(WlDisplay.Event.err) == 0);
-        std.debug.assert(@intFromEnum(WlDisplay.Event.delete_id) == 1);
+        std.debug.assert(@backingInt(WlDisplay.Event.err) == 0);
+        std.debug.assert(@backingInt(WlDisplay.Event.delete_id) == 1);
     }
 };
 pub const WlRegistry = struct {
@@ -90,10 +90,10 @@ pub const WlRegistry = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlRegistry.Request.bind) == 0);
+    std.debug.assert(@backingInt(WlRegistry.Request.bind) == 0);
 
-    std.debug.assert(@intFromEnum(WlRegistry.Event.global) == 0);
-    std.debug.assert(@intFromEnum(WlRegistry.Event.global_remove) == 1);
+    std.debug.assert(@backingInt(WlRegistry.Event.global) == 0);
+    std.debug.assert(@backingInt(WlRegistry.Event.global_remove) == 1);
 }
 
 pub const WlCompositor = struct {
@@ -109,9 +109,9 @@ pub const WlCompositor = struct {
     pub const Event = union(enum) {};
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlCompositor.Request.create_surface) == 0);
-    std.debug.assert(@intFromEnum(WlCompositor.Request.create_region) == 1);
-    std.debug.assert(@intFromEnum(WlCompositor.Request.release) == 2);
+    std.debug.assert(@backingInt(WlCompositor.Request.create_surface) == 0);
+    std.debug.assert(@backingInt(WlCompositor.Request.create_region) == 1);
+    std.debug.assert(@backingInt(WlCompositor.Request.release) == 2);
 }
 
 pub const WlSeatCape = struct {
@@ -136,13 +136,13 @@ pub const WlSeat = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlSeat.Request.get_pointer) == 0);
-    std.debug.assert(@intFromEnum(WlSeat.Request.get_keyboard) == 1);
-    std.debug.assert(@intFromEnum(WlSeat.Request.get_touch) == 2);
-    std.debug.assert(@intFromEnum(WlSeat.Request.release) == 3);
+    std.debug.assert(@backingInt(WlSeat.Request.get_pointer) == 0);
+    std.debug.assert(@backingInt(WlSeat.Request.get_keyboard) == 1);
+    std.debug.assert(@backingInt(WlSeat.Request.get_touch) == 2);
+    std.debug.assert(@backingInt(WlSeat.Request.release) == 3);
 
-    std.debug.assert(@intFromEnum(WlSeat.Event.capabilities) == 0);
-    std.debug.assert(@intFromEnum(WlSeat.Event.name) == 1);
+    std.debug.assert(@backingInt(WlSeat.Event.capabilities) == 0);
+    std.debug.assert(@backingInt(WlSeat.Event.name) == 1);
 }
 
 pub const WlPointer = struct {

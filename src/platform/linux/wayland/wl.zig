@@ -44,8 +44,8 @@ pub const WlDisplay = struct {
         },
     };
     comptime {
-        std.debug.assert(@intFromEnum(WlDisplay.Event.err) == 0);
-        std.debug.assert(@intFromEnum(WlDisplay.Event.delete_id) == 1);
+        std.debug.assert(@backingInt(WlDisplay.Event.err) == 0);
+        std.debug.assert(@backingInt(WlDisplay.Event.delete_id) == 1);
     }
 };
 pub const WlRegistry = struct {
@@ -61,8 +61,8 @@ pub const WlRegistry = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlRegistry.Event.global) == 0);
-    std.debug.assert(@intFromEnum(WlRegistry.Event.global_remove) == 1);
+    std.debug.assert(@backingInt(WlRegistry.Event.global) == 0);
+    std.debug.assert(@backingInt(WlRegistry.Event.global_remove) == 1);
 }
 
 pub const WlCompositor = struct {
@@ -85,8 +85,8 @@ pub const WlSeat = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlSeat.Event.capabilities) == 0);
-    std.debug.assert(@intFromEnum(WlSeat.Event.name) == 1);
+    std.debug.assert(@backingInt(WlSeat.Event.capabilities) == 0);
+    std.debug.assert(@backingInt(WlSeat.Event.name) == 1);
 }
 
 pub const WlPointer = struct {
@@ -140,17 +140,17 @@ pub const WlPointer = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlPointer.Event.enter) == 0);
-    std.debug.assert(@intFromEnum(WlPointer.Event.leave) == 1);
-    std.debug.assert(@intFromEnum(WlPointer.Event.motion) == 2);
-    std.debug.assert(@intFromEnum(WlPointer.Event.button) == 3);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis) == 4);
-    std.debug.assert(@intFromEnum(WlPointer.Event.frame) == 5);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis_source) == 6);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis_stop) == 7);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis_discrete) == 8);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis_value120) == 9);
-    std.debug.assert(@intFromEnum(WlPointer.Event.axis_relative_direction) == 10);
+    std.debug.assert(@backingInt(WlPointer.Event.enter) == 0);
+    std.debug.assert(@backingInt(WlPointer.Event.leave) == 1);
+    std.debug.assert(@backingInt(WlPointer.Event.motion) == 2);
+    std.debug.assert(@backingInt(WlPointer.Event.button) == 3);
+    std.debug.assert(@backingInt(WlPointer.Event.axis) == 4);
+    std.debug.assert(@backingInt(WlPointer.Event.frame) == 5);
+    std.debug.assert(@backingInt(WlPointer.Event.axis_source) == 6);
+    std.debug.assert(@backingInt(WlPointer.Event.axis_stop) == 7);
+    std.debug.assert(@backingInt(WlPointer.Event.axis_discrete) == 8);
+    std.debug.assert(@backingInt(WlPointer.Event.axis_value120) == 9);
+    std.debug.assert(@backingInt(WlPointer.Event.axis_relative_direction) == 10);
 }
 
 pub const WlKeyboard = struct {
@@ -189,12 +189,12 @@ pub const WlKeyboard = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.keymap) == 0);
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.enter) == 1);
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.leave) == 2);
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.key) == 3);
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.modifiers) == 4);
-    std.debug.assert(@intFromEnum(WlKeyboard.Event.repeat_info) == 5);
+    std.debug.assert(@backingInt(WlKeyboard.Event.keymap) == 0);
+    std.debug.assert(@backingInt(WlKeyboard.Event.enter) == 1);
+    std.debug.assert(@backingInt(WlKeyboard.Event.leave) == 2);
+    std.debug.assert(@backingInt(WlKeyboard.Event.key) == 3);
+    std.debug.assert(@backingInt(WlKeyboard.Event.modifiers) == 4);
+    std.debug.assert(@backingInt(WlKeyboard.Event.repeat_info) == 5);
 }
 
 pub const WlSurface = struct {
@@ -206,10 +206,10 @@ pub const WlSurface = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlSurface.Event.enter) == 0);
-    std.debug.assert(@intFromEnum(WlSurface.Event.leave) == 1);
-    std.debug.assert(@intFromEnum(WlSurface.Event.preferred_buffer_scale) == 2);
-    std.debug.assert(@intFromEnum(WlSurface.Event.preferred_buffer_transform) == 3);
+    std.debug.assert(@backingInt(WlSurface.Event.enter) == 0);
+    std.debug.assert(@backingInt(WlSurface.Event.leave) == 1);
+    std.debug.assert(@backingInt(WlSurface.Event.preferred_buffer_scale) == 2);
+    std.debug.assert(@backingInt(WlSurface.Event.preferred_buffer_transform) == 3);
 }
 
 pub const WlOutput = struct {
@@ -237,10 +237,10 @@ pub const WlOutput = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(WlOutput.Event.geometry) == 0);
-    std.debug.assert(@intFromEnum(WlOutput.Event.mode) == 1);
-    std.debug.assert(@intFromEnum(WlOutput.Event.done) == 2);
-    std.debug.assert(@intFromEnum(WlOutput.Event.scale) == 3);
-    std.debug.assert(@intFromEnum(WlOutput.Event.name) == 4);
-    std.debug.assert(@intFromEnum(WlOutput.Event.description) == 5);
+    std.debug.assert(@backingInt(WlOutput.Event.geometry) == 0);
+    std.debug.assert(@backingInt(WlOutput.Event.mode) == 1);
+    std.debug.assert(@backingInt(WlOutput.Event.done) == 2);
+    std.debug.assert(@backingInt(WlOutput.Event.scale) == 3);
+    std.debug.assert(@backingInt(WlOutput.Event.name) == 4);
+    std.debug.assert(@backingInt(WlOutput.Event.description) == 5);
 }

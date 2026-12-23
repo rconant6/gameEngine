@@ -1309,7 +1309,7 @@ test "generators.getShade: returns darker tone" {
     const light_red = Color.initHsva(0.0, 1.0, 0.7, 1.0); // light tone
     const result = generators.getShade(light_red);
     try testing.expect(result != null);
-    try testing.expect(@intFromEnum(result.?.tone) < @intFromEnum(Tone.light));
+    try testing.expect(@backingInt(result.?.tone) < @backingInt(Tone.light));
 }
 
 test "generators.getShade: preserves hue" {
@@ -1331,7 +1331,7 @@ test "generators.getTint: returns lighter tone" {
     const dark_red = Color.initHsva(0.0, 1.0, 0.3, 1.0); // dark tone
     const result = generators.getTint(dark_red);
     try testing.expect(result != null);
-    try testing.expect(@intFromEnum(result.?.tone) > @intFromEnum(Tone.dark));
+    try testing.expect(@backingInt(result.?.tone) > @backingInt(Tone.dark));
 }
 
 test "generators.getTint: preserves hue" {
@@ -1354,7 +1354,7 @@ test "generators.getShades: returns array of darker tones" {
     const result = generators.getShades(mid);
     try testing.expect(result.len > 0);
     for (result) |shade| {
-        try testing.expect(@intFromEnum(shade.tone) < @intFromEnum(Tone.mid));
+        try testing.expect(@backingInt(shade.tone) < @backingInt(Tone.mid));
     }
 }
 
@@ -1379,7 +1379,7 @@ test "generators.getTints: returns array of lighter tones" {
     const result = generators.getTints(mid);
     try testing.expect(result.len > 0);
     for (result) |tint| {
-        try testing.expect(@intFromEnum(tint.tone) > @intFromEnum(Tone.mid));
+        try testing.expect(@backingInt(tint.tone) > @backingInt(Tone.mid));
     }
 }
 

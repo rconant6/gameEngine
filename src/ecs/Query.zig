@@ -13,7 +13,7 @@ pub fn Query(comptime ComponentTypes: type) type {
             pub fn get(
                 self: Entry,
                 comptime index: usize,
-            ) std.meta.fields(ComponentPointers)[index].type {
+            ) @typeInfo(ComponentPointers).@"struct".field_types[index] {
                 return @field(self.components, std.fmt.comptimePrint("{d}", .{index}));
             }
         };
@@ -34,7 +34,7 @@ pub fn Query(comptime ComponentTypes: type) type {
 
         pub fn next(self: *@This()) ?Entry {
             @setEvalBranchQuota(10000);
-            const num_storages = std.meta.fields(ComponentTypes).len;
+            const num_storages = @typeInfo(ComponentTypes).@"struct".field_names.len;
 
             inline for (0..num_storages) |i| {
                 if (i == self.primary_index) {
@@ -48,9 +48,9 @@ pub fn Query(comptime ComponentTypes: type) type {
                         self.current_index += 1;
 
                         var valid = true;
-                        inline for (std.meta.fields(ComponentTypes), 0..) |field, j| {
+                        inline for (@typeInfo(ComponentTypes).@"struct".field_names, 0..) |field_name, j| {
                             if (j == i) continue; // Skip primary
-                            const store = @field(self.storages, field.name);
+                            const store = @field(self.storages, field_name);
                             if (!store.has(entity_id)) {
                                 valid = false;
                                 break;
@@ -60,8 +60,8 @@ pub fn Query(comptime ComponentTypes: type) type {
                         if (!valid) continue;
 
                         var component_ptrs: ComponentPointers = undefined;
-                        inline for (std.meta.fields(ComponentTypes), 0..) |field, j| {
-                            const store = @field(self.storages, field.name);
+                        inline for (@typeInfo(ComponentTypes).@"struct".field_names, 0..) |field_name, j| {
+                            const store = @field(self.storages, field_name);
                             const ptr = store.getMut(entity_id).?;
                             @field(component_ptrs, std.fmt.comptimePrint(
                                 "{d}",
@@ -87,8 +87,8 @@ pub fn Query(comptime ComponentTypes: type) type {
             var min: usize = std.math.maxInt(usize);
             var minIndex: usize = 0;
 
-            inline for (std.meta.fields(ComponentTypes), 0..) |field, i| {
-                const store = @field(self.storages, field.name);
+            inline for (@typeInfo(ComponentTypes).@"struct".field_names, 0..) |field_name, i| {
+                const store = @field(self.storages, field_name);
                 const len = store.dense.items.len;
                 if (len < min) {
                     min = len;
@@ -100,10 +100,10 @@ pub fn Query(comptime ComponentTypes: type) type {
         }
 
         fn buildComponentPointers(comptime StorageTypes: type) type {
-            const storage_fields = std.meta.fields(StorageTypes);
+            const storage_fields = @typeInfo(StorageTypes).@"struct".field_types;
             var types: [storage_fields.len]type = undefined;
-            for (storage_fields, 0..) |field, i| {
-                const StorageType = std.meta.Child(field.type);
+            for (storage_fields, 0..) |FieldT, i| {
+                const StorageType = std.meta.Child(FieldT);
                 types[i] = *StorageType.ComponentType;
             }
             return @Tuple(&types);

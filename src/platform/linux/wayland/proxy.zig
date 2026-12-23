@@ -30,13 +30,13 @@ pub fn Proxy(comptime T: type) type {
         }
 
         fn buildEvent(comptime EventUnion: type, opcode: u32, args: [*c]c.wl_argument) !EventUnion {
-            inline for (std.meta.fields(EventUnion), 0..) |field, i| {
+            inline for (@typeInfo(EventUnion).@"union".field_names, @typeInfo(EventUnion).@"union".field_types, 0..) |field_name, FieldT, i| {
                 if (opcode == i) {
-                    var payload: field.type = undefined;
-                    inline for (std.meta.fields(field.type), 0..) |arg_field, j| {
-                        @field(payload, arg_field.name) = unpackArg(arg_field.type, args[j]);
+                    var payload: FieldT = undefined;
+                    inline for (@typeInfo(FieldT).@"struct".field_names, @typeInfo(FieldT).@"struct".field_types, 0..) |arg_name, ArgT, j| {
+                        @field(payload, arg_name) = unpackArg(ArgT, args[j]);
                     }
-                    return @unionInit(EventUnion, field.name, payload);
+                    return @unionInit(EventUnion, field_name, payload);
                 }
             }
             return error.UnknownOpcode;

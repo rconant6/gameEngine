@@ -619,10 +619,10 @@ fn requireTable(
 
 fn printData(comptime T: type, value: T, label: []const u8) void {
     std.debug.print("{s}\n", .{label});
-    inline for (@typeInfo(T).@"struct".fields) |field| {
+    inline for (@typeInfo(T).@"struct".field_names) |fname| {
         std.debug.print("{s}: {any}\n", .{
-            field.name,
-            @field(value, field.name),
+            fname,
+            @field(value, fname),
         });
     }
 }

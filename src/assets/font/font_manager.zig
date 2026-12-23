@@ -75,7 +75,7 @@ pub const FontManager = struct {
     pub fn loadFromMemory(self: *FontManager, name: []const u8, data: []const u8) !void {
         const source_path_slice = try std.fmt.allocPrint(self.fonts, "<embedded:{s}>", .{name});
         defer self.fonts.free(source_path_slice);
-        const source_path = try self.fonts.dupeZ(u8, source_path_slice);
+        const source_path = try self.fonts.dupeSentinel(u8, source_path_slice, 0);
         errdefer self.fonts.free(source_path);
 
         const font_ptr = try self.fonts.create(Font);

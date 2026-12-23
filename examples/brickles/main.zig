@@ -66,10 +66,10 @@ pub fn main(init: std.process.Init) !void {
 
     try game.declareStates(State, .{
         .attract = SD{ .scene = "attract", .world_policy = .clear },
-        .serve   = SD{ .scene = "brickles", .world_policy = .preserve },
+        .serve = SD{ .scene = "brickles", .world_policy = .preserve },
         .playing = SD{ .world_policy = .preserve },
-        .win     = SD{ .scene = "win", .world_policy = .clear },
-        .lose    = SD{ .scene = "lose", .world_policy = .clear },
+        .win = SD{ .scene = "win", .world_policy = .clear },
+        .lose = SD{ .scene = "lose", .world_policy = .clear },
     });
 
     newGameVars(game);
@@ -215,4 +215,3 @@ pub fn launchBall(game: *engine.Engine) void {
         v.linear = .{ .x = speed * 0.4, .y = speed };
     }
 }
-

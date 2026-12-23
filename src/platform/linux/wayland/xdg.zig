@@ -8,7 +8,7 @@ pub const XdgWmBase = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(XdgWmBase.Event.ping) == 0);
+    std.debug.assert(@backingInt(XdgWmBase.Event.ping) == 0);
 }
 
 pub const XdgSurface = struct {
@@ -19,7 +19,7 @@ pub const XdgSurface = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(XdgSurface.Event.configure) == 0);
+    std.debug.assert(@backingInt(XdgSurface.Event.configure) == 0);
 }
 
 pub const XdgToplevel = struct {
@@ -35,8 +35,8 @@ pub const XdgToplevel = struct {
     };
 };
 comptime {
-    std.debug.assert(@intFromEnum(XdgToplevel.Event.configure) == 0);
-    std.debug.assert(@intFromEnum(XdgToplevel.Event.close) == 1);
-    std.debug.assert(@intFromEnum(XdgToplevel.Event.configure_bounds) == 2);
-    std.debug.assert(@intFromEnum(XdgToplevel.Event.wm_capabilites) == 3);
+    std.debug.assert(@backingInt(XdgToplevel.Event.configure) == 0);
+    std.debug.assert(@backingInt(XdgToplevel.Event.close) == 1);
+    std.debug.assert(@backingInt(XdgToplevel.Event.configure_bounds) == 2);
+    std.debug.assert(@backingInt(XdgToplevel.Event.wm_capabilites) == 3);
 }

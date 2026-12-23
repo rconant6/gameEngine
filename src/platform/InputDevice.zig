@@ -34,35 +34,35 @@ pub const TextBuffer = struct {
 /// Tracks pressed, just_pressed, just_released for
 /// the provided InputType ie. MouseButton, KeyCode, PadButton
 pub fn InputDevice(comptime Device: type) type {
-    const fields = @typeInfo(Device).@"enum".fields;
+    const fields = @typeInfo(Device).@"enum";
 
     comptime {
-        for (fields, 0..) |field, i| {
-            if (field.value != i)
+        for (fields.field_values, 0..) |value, i| {
+            if (value != i)
                 @compileError("Enum values must be contiguous starting from 0.");
         }
     }
 
     return struct {
         const Self = @This();
-        const count = fields.len;
+        const count = fields.field_names.len;
 
         pressed: [count]bool = @splat(false),
         just_pressed: [count]bool = @splat(false),
         just_released: [count]bool = @splat(false),
 
         pub fn isDown(self: *const Self, dev: Device) bool {
-            return self.pressed[@intFromEnum(dev)];
+            return self.pressed[@backingInt(dev)];
         }
         pub fn isPressed(self: *const Self, dev: Device) bool {
-            return self.just_pressed[@intFromEnum(dev)];
+            return self.just_pressed[@backingInt(dev)];
         }
         pub fn isReleased(self: *const Self, dev: Device) bool {
-            return self.just_released[@intFromEnum(dev)];
+            return self.just_released[@backingInt(dev)];
         }
 
         pub fn updateState(self: *Self, dev: Device, down: bool) void {
-            const idx = @intFromEnum(dev);
+            const idx = @backingInt(dev);
             const was_down = self.pressed[idx];
 
             if (down and !was_down) {
@@ -218,12 +218,12 @@ pub const KeyCode = enum(u8) {
 
 // Comptime validation: ensure enum is contiguous
 comptime {
-    const fields = @typeInfo(KeyCode).@"enum".fields;
-    for (fields, 0..) |field, i| {
-        if (field.value != i) {
+    const fields = @typeInfo(KeyCode).@"enum";
+    for (fields.field_values, 0..) |value, i| {
+        if (value != i) {
             @compileError(std.fmt.comptimePrint(
                 "KeyCode not contiguous: {s} has value {d}, expected {d}",
-                .{ field.name, field.value, i },
+                .{ fields.field_names[i], value, i },
             ));
         }
     }

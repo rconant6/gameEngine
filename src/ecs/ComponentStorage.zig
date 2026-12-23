@@ -82,9 +82,9 @@ pub fn ComponentStorage(comptime T: type) type {
 
             if (@hasDecl(T, "deinit")) {
                 const deinit_fn = @typeInfo(@TypeOf(T.deinit)).@"fn";
-                if (deinit_fn.params.len == 1) {
+                if (deinit_fn.param_types.len == 1) {
                     self.dense.items[dense_index].deinit();
-                } else if (deinit_fn.params.len == 2) {
+                } else if (deinit_fn.param_types.len == 2) {
                     self.dense.items[dense_index].deinit(self.persistent);
                 }
             }

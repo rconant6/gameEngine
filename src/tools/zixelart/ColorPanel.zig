@@ -9,7 +9,7 @@ pub fn buildTree(
     arena: std.mem.Allocator,
     raw_state: ?*const anyopaque,
 ) *WidgetNode {
-    const state: *const ZixelState = @alignCast(@ptrCast(raw_state));
+    const state: *const ZixelState = @ptrCast(@alignCast(raw_state));
 
     return make.colorRect(arena, state.active_color, .{
         .border_color = Colors.BLACK,
